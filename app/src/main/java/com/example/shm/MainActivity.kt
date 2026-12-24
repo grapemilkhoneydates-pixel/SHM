@@ -68,6 +68,8 @@ fun Greeting(
 ) {
     Column(modifier = modifier.padding(16.dp)) {
         Text(text = "Watchlist Saham: $name")
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(text = viewModel.kutipanHariIni)
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(

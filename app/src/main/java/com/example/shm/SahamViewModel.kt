@@ -7,7 +7,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 class SahamViewModel(application: Application) : AndroidViewModel(application) {
     //1. Akses penyimpanan lokal HP langsung dari ViewModel
     private val prefs = application.getSharedPreferences("portofolio_shm_prefs", Context.MODE_PRIVATE)
@@ -26,6 +27,8 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
     val keranjangLot = mutableStateMapOf<String, Int>()
     var kataKunci by mutableStateOf("")
         private set
+    // State baru untuk menampung data yang datang dari internet
+    var kutipanHariIni by mutableStateOf("Memuat insight pasar dari internet")
 
     //4. Blok init otomatis berjalan 1 kali saat ViewModel dibuat (memuat data lama dari HP)
     init {
@@ -33,6 +36,15 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             val lotTersimpan = prefs.getInt(saham.kode, 0)
             if (lotTersimpan > 0) {
                 keranjangLot[saham.kode] = lotTersimpan
+            }
+        }
+        // Mengambil data dari internet secara asinkron (Caroutines)
+        viewModelScope.launch {
+            try {
+                val hasil = RetrofitClient.instance.ambilKutipanAcak()
+                kutipanHariIni = "\"${hasil.quote}\" - ${hasil.author}"
+            } catch (e: Exception) {
+                kutipanHariIni = "Mode Offline (Gagal memuat data internet"
             }
         }
     }
@@ -76,4 +88,7 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         keranjangLot.clear()
         prefs.edit().clear().apply()
     }
+
 }
+
+
