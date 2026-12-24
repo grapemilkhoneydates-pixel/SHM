@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.modifier.modifierLocalConsumer
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 
 class MainActivity : ComponentActivity() {
@@ -60,51 +61,18 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    val daftarSaham = listOf(
-        Saham("BBCA", "Bank Central Asia Tbk", 5975),
-        Saham("BBRI", "Bank Rakyat Indonesia Tbk", 3040),
-        Saham("BMRI", "Bank Mandiri Tbk", 3890),
-        Saham("TLKM", "Telkom Indonesia Tbk", 2200),
-        Saham("ASII", "Astra International Tbk", 5600),
-        Saham("BRPT", "Barito Pacific Tbk", 610)
-    )
-
-    val keranjangLot = remember { mutableStateMapOf<String, Int>() }
-    val context = LocalContext.current
-    val prefs = remember {
-        context.getSharedPreferences("portofolio_saham_prefs", Context.MODE_PRIVATE)
-    }
-
-    LaunchedEffect(Unit) {
-        for (saham in daftarSaham) {
-            val lotTersimpan = prefs.getInt(saham.kode, 0)
-            if(lotTersimpan > 0) {
-                keranjangLot[saham.kode] = lotTersimpan
-            }
-        }
-    }
-
-    var kataKunci by remember { mutableStateOf("")}
-
-    val sahamTersaring = daftarSaham.filter { saham ->
-        saham.kode.contains(kataKunci, ignoreCase = true) ||
-                saham.namaPerusahaan.contains(kataKunci, ignoreCase = true)
-    }
-
-    val totalSemuaPortofolio = daftarSaham.sumOf { saham ->
-        val lot = keranjangLot[saham.kode] ?: 0
-        lot * saham.hargaPerLembar * 100
-    }
-
-
+fun Greeting(
+    name: String,
+    modifier: Modifier = Modifier,
+    viewModel: SahamViewModel = viewModel()
+) {
     Column(modifier = modifier.padding(16.dp)) {
         Text(text = "Watchlist Saham: $name")
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedTextField(
-            value = kataKunci,
-            onValueChange = { teksBaru -> kataKunci = teksBaru },
+            value = viewModel.kataKunci,
+            onValueChange = { teksBaru ->viewModel.ubahKataKunci(teksBaru) },
             label = { Text("Cari kode atau nama saham...")},
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
@@ -113,8 +81,8 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
         Spacer(modifier= Modifier.height(12.dp))
 
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(sahamTersaring) { saham ->
-                var jumlahLot = keranjangLot[saham.kode] ?: 0
+            items(viewModel.sahamTersaring) { saham ->
+                var jumlahLot = viewModel.keranjangLot[saham.kode] ?: 0
                 val totalBeli = jumlahLot * saham.hargaPerLembar * 100
 
                 Card(
@@ -131,25 +99,11 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Row {
-                            Button(onClick = {
-                                if (jumlahLot > 0) {
-                                    val lotBaru = jumlahLot - 1
-                                    keranjangLot[saham.kode] = lotBaru
-
-                                    prefs.edit().putInt(saham.kode, lotBaru).apply()
-                                }
-                            }) {
+                            Button(onClick = {viewModel.kurangiLot(saham.kode) }) {
                                 Text(text = "Kurang (-)")
                             }
-
                             Spacer(modifier = Modifier.width(12.dp))
-
-                            Button(onClick = {
-                                val lotBaru = jumlahLot + 1
-                                keranjangLot[saham.kode] = lotBaru
-
-                                prefs.edit().putInt(saham.kode, lotBaru).apply()
-                            }) {
+                            Button(onClick = {viewModel.tambahLot(saham.kode) }) {
                                 Text(text = "Tambah (+)")
                             }
 
@@ -171,24 +125,14 @@ fun Greeting(name: String, modifier: Modifier = Modifier) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = "Total Portofolio:")
-                    Text(text = "Rp $totalSemuaPortofolio")
+                    Text(text = "Rp ${viewModel.totalSemuaPortofolio}")
                 }
 
-                Button(onClick = {
-                    keranjangLot.clear()
-                    prefs.edit().clear().apply()
-                }) {
+                Button(onClick = { viewModel.resetSemua() }) {
                     Text(text = "Reset")
                 }
-
-            }
-
-
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text(text = "Total Seluruh Portofolio: Rp $totalSemuaPortofolio")
             }
         }
-
     }
 }
 
