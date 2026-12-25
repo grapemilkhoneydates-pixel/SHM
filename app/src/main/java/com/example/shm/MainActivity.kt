@@ -52,6 +52,10 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.clickable
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 
 
@@ -62,10 +66,35 @@ class MainActivity : ComponentActivity() {
         setContent {
             SHMTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "IDX",
+                    val navController= rememberNavController()
+                    val sharedViewModel: SahamViewModel = viewModel()
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = "watchlist",
                         modifier = Modifier.padding(innerPadding)
-                    )
+                    ) {
+                        // Rute 1: Halaman Utama Watchlist
+                        composable("watchlist") {
+                            Greeting(
+                                name = "Android",
+                                viewModel = sharedViewModel,
+                                onPilihSaham = { kodeSaham ->
+                                    navController.navigate("detail/$kodeSaham")
+                                }
+                            )
+                        }
+
+                        // Rute 2: Halaman Detail Saham
+                        composable("detail/{kodeSaham}") { backStackEntry ->
+                            val kode = backStackEntry.arguments?.getString("kodeSaham") ?: ""
+                            DetailSahamScreen(
+                                kodeSaham = kode,
+                                viewModel = sharedViewModel,
+                                onKembali = { navController.popBackStack() }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -76,7 +105,8 @@ class MainActivity : ComponentActivity() {
 fun Greeting(
     name: String,
     modifier: Modifier = Modifier,
-    viewModel: SahamViewModel = viewModel()
+    viewModel: SahamViewModel = viewModel(),
+    onPilihSaham: (String) -> Unit = {}
 ) {
     //Warna khas aplikasi investasi
     val warnaHijauSaham = Color(0xFF1B873F)
@@ -142,6 +172,7 @@ fun Greeting(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
+                        .clickable { onPilihSaham(saham.kode)}
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
