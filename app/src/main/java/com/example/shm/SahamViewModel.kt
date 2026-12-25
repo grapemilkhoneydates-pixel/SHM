@@ -1,5 +1,7 @@
 package com.example.shm
 
+import java.text.NumberFormat
+import java.util.Locale
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
@@ -38,16 +40,31 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
                 keranjangLot[saham.kode] = lotTersimpan
             }
         }
+
         // Mengambil data dari internet secara asinkron (Caroutines)
         viewModelScope.launch {
             try {
                 val hasil = RetrofitClient.instance.ambilKutipanAcak()
                 kutipanHariIni = "\"${hasil.quote}\" - ${hasil.author}"
             } catch (e: Exception) {
-                kutipanHariIni = "Mode Offline (Gagal memuat data internet"
+                kutipanHariIni = "Mode Offline (Gagal memuat data internet)"
+            }
+        }
+        muatKutipanBaru()
+    }
+
+    fun muatKutipanBaru() {
+        kutipanHariIni = "Memuat insight pasar..."
+        viewModelScope.launch {
+            try {
+                val hasil = RetrofitClient.instance.ambilKutipanAcak()
+                kutipanHariIni = "\"${hasil.quote}\" - ${hasil.author}"
+            } catch (e: Exception) {
+                kutipanHariIni = "Mode Offline (Gagal memuat data internet)"
             }
         }
     }
+
 
     //5. Daftar saham yang otomatis tersaring sesuai kata kunci
     val sahamTersaring: List<Saham>
@@ -88,7 +105,10 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         keranjangLot.clear()
         prefs.edit().clear().apply()
     }
-
+    fun formatRupiah(angka: Int): String {
+        val formatIndonesia = NumberFormat.getNumberInstance(Locale("id", "ID"))
+        return "Rp ${formatIndonesia.format(angka)}"
+    }
 }
 
 

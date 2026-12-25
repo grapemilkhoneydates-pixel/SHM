@@ -1,5 +1,6 @@
 package com.example.shm
 
+import android.R
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
 import android.os.Bundle
@@ -41,6 +42,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.modifier.modifierLocalConsumer
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.MaterialTheme
+
 
 
 class MainActivity : ComponentActivity() {
@@ -66,25 +78,64 @@ fun Greeting(
     modifier: Modifier = Modifier,
     viewModel: SahamViewModel = viewModel()
 ) {
+    //Warna khas aplikasi investasi
+    val warnaHijauSaham = Color(0xFF1B873F)
+    val warnaMerahSaham = Color(0xFFC62828)
+
     Column(modifier = modifier.padding(16.dp)) {
-        Text(text = "Watchlist Saham: $name")
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(text = viewModel.kutipanHariIni)
+        // Judul utama dengan tipografi besar & tebal
+        Text(
+            text = "Watchlist Saham: $name",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(modifier = Modifier.height(8.dp))
 
+        // Kartu kutipan internet plus tombol refresh
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = viewModel.kutipanHariIni,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { viewModel.muatKutipanBaru() }) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Muat ulang kutipan"
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Kotak pencarian dengan ikon kaca pembesar
         OutlinedTextField(
             value = viewModel.kataKunci,
-            onValueChange = { teksBaru ->viewModel.ubahKataKunci(teksBaru) },
+            onValueChange = { teksBaru -> viewModel.ubahKataKunci(teksBaru) },
             label = { Text("Cari kode atau nama saham...")},
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = "Ikon Cari"
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
 
-        Spacer(modifier= Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
+        // Daftar Kartu saham
         LazyColumn(modifier = Modifier.weight(1f)) {
             items(viewModel.sahamTersaring) { saham ->
-                var jumlahLot = viewModel.keranjangLot[saham.kode] ?: 0
+                val jumlahLot = viewModel.keranjangLot[saham.kode] ?: 0
                 val totalBeli = jumlahLot * saham.hargaPerLembar * 100
 
                 Card(
@@ -93,22 +144,54 @@ fun Greeting(
                         .padding(vertical = 6.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Text(text = "${saham.kode} - ${saham.namaPerusahaan}")
-                        Text(text = "Harga: Rp ${saham.hargaPerLembar} / lembar")
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = saham.kode,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = warnaHijauSaham
+                            )
+                            Text(
+                                text = "${viewModel.formatRupiah(saham.hargaPerLembar)} / lbr",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
 
-                        Text(text = "Jumlah Lot: $jumlahLot | Total: Rp $totalBeli")
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = saham.namaPerusahaan,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.Gray
+                        )
 
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Lot: $jumlahLot | Subtotal: ${viewModel.formatRupiah(totalBeli)}",
+                            fontWeight = FontWeight.Medium
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // Tombol Kurangi (Merah) dan tambah (Hijau)
                         Row {
-                            Button(onClick = {viewModel.kurangiLot(saham.kode) }) {
-                                Text(text = "Kurang (-)")
+                            Button(
+                                onClick = { viewModel.kurangiLot(saham.kode) },
+                                colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
+                            ) {
+                                Text(text = "Kurangi (-)")
                             }
                             Spacer(modifier = Modifier.width(12.dp))
-                            Button(onClick = {viewModel.tambahLot(saham.kode) }) {
+                            Button(
+                                onClick = { viewModel.tambahLot(saham.kode) },
+                                colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham)
+                            ) {
                                 Text(text = "Tambah (+)")
                             }
-
                         }
                     }
                 }
@@ -117,6 +200,7 @@ fun Greeting(
 
         Spacer(modifier = Modifier.height(12.dp))
 
+        // Kartu Ringkasan Total Bawah
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -126,11 +210,22 @@ fun Greeting(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "Total Portofolio:")
-                    Text(text = "Rp ${viewModel.totalSemuaPortofolio}")
+                    Text(
+                        text = "Total Portofolio",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = viewModel.formatRupiah(viewModel.totalSemuaPortofolio),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = warnaHijauSaham
+                    )
                 }
 
-                Button(onClick = { viewModel.resetSemua() }) {
+                Button(
+                    onClick = { viewModel.resetSemua() },
+                    colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
+                ) {
                     Text(text = "Reset")
                 }
             }
