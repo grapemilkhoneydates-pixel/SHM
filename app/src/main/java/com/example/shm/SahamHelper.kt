@@ -59,4 +59,24 @@ object SahamHelper {
 
         NotificationManagerCompat.from(context).notify(kodeSaham.hashCode(), builder.build())
     }
+
+    //3. Menghitung prediksi harga berdasarkan rata-rata perubahan harian (Trend Momentum)
+    fun hitungPrediksiHarga(riwayatHarga: List<Double>, hargaSekarang: Int): Int {
+        if (riwayatHarga.size < 2) return hargaSekarang
+
+        // Hitung total selisih perubahan dari hari ke hari
+        var totalPerubahan = 0.0
+        for (i in 1 until riwayatHarga.size) {
+            totalPerubahan += (riwayatHarga[i] - riwayatHarga[i - 1])
+        }
+
+        val rataRataPerubahan = totalPerubahan / (riwayatHarga.size - 1)
+        val estimasiMentah = (hargaSekarang + rataRataPerubahan).toInt()
+
+        // Bulatkan estimasi agar sesuai dengan kelipatan tick IDX
+        val tick = hitungTick(hargaSekarang)
+        val selisihDariSekarang = estimasiMentah - hargaSekarang
+        val jumlahTick = selisihDariSekarang / tick
+        return (hargaSekarang + (jumlahTick * tick)).coerceAtLeast(50)
+    }
 }

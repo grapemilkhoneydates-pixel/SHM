@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 
 @Composable
 fun DetailSahamScreen(
@@ -49,6 +53,7 @@ fun DetailSahamScreen(
     val hargaPasar = viewModel.hargaPasarAktif[kodeSaham] ?: (saham?.hargaPerLembar ?: 0)
     val targetJual = viewModel.targetJualMap[kodeSaham] ?: hargaPasar
     val nilaiTick = SahamHelper.hitungTick(targetJual)
+    val riwayatHarga = viewModel.riwayatHargaMap[kodeSaham] ?: emptyList()
 
     // Peluncur permintaan izin notifikasi untuk Android 13+
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -65,34 +70,61 @@ fun DetailSahamScreen(
     val warnaHijau = Color(0xFF1B873F)
     val warnaMerah = Color(0xFFC62828)
 
-    // State untuk simulasi target harga jual
-    var inputTargetHarga by remember { mutableStateOf("") }
-
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onKembali) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali"
+        // Baris Judul + Tombol Kembali + Tombol Refresh Harga Live
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onKembali) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Kembali"
+                    )
+                }
+                Text(
+                    text = "Analisis: $kodeSaham",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
                 )
             }
+
+            IconButton(onClick = {viewModel.perbaruiSemuaHargaLive(context) }) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Perbarui Harga Live"
+                )
+            }
+        }
+        if (viewModel.sedangMemuatHarga) {
             Text(
-                text = "Target Jual & Alert: $kodeSaham",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                text = "Menyinkronkan harga pasar dari internet...",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.Gray
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         if (saham != null) {
             val modalTotal = jumlahLot * saham.hargaPerLembar * 100
+            val nilaiPasarTotal = jumlahLot * hargaPasar * 100
+            val untungRugiSekarang = nilaiPasarTotal - modalTotal
+            val persenSekarang = if (modalTotal > 0) {
+                (untungRugiSekarang.toDouble() / modalTotal.toDouble()) * 100.0
+            } else {
+                0.0
+            }
 
             // Kartu Info Harga Pasar & Lot
+            // 1. Kartu Data Harga Live & Potensi Untung/Rugi Saat Ini
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
@@ -101,72 +133,137 @@ fun DetailSahamScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = "Harga Modal: ${viewModel.formatRupiah(saham.hargaPerLembar)}")
+                    Text(text = "Harga Beli Acuan: ${viewModel.formatRupiah(saham.hargaPerLembar)}")
                     Text(
-                        text = "Harga Pasar Sekarang: ${viewModel.formatRupiah(hargaPasar)}",
+                        text = "Harga Pasar (Live): ${viewModel.formatRupiah(hargaPasar)}",
                         fontWeight = FontWeight.Bold,
                         color = warnaHijau
                     )
-                    Text(text = "Kepemilikan: $jumlahLot lot (${viewModel.formatRupiah(modalTotal)})")
+                    Text(text = "Kepemilikan: $jumlahLot lot (Modal: ${viewModel.formatRupiah(modalTotal)})")
+
+                    if (jumlahLot > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val warnaPnl = if (untungRugiSekarang >= 0) warnaHijau else warnaMerah
+                        val labelPnl = if (untungRugiSekarang >= 0) "Floating Profit" else "Floating Loss"
+                        val teksPersen = String.format(Locale.US, "%.2f", persenSekarang)
+
+                        Text(
+                            text = "$labelPnl: ${viewModel.formatRupiah(untungRugiSekarang)} ($teksPersen%)",
+                            fontWeight = FontWeight.Bold,
+                            color = warnaPnl
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            //2. Kartu Prediksi Tren Harga
+            val hargaPrediksi = SahamHelper.hitungPrediksiHarga(riwayatHarga, hargaPasar)
+            val selisihPrediksi = hargaPrediksi - hargaPasar
+            val arahTren = when {
+                selisihPrediksi > 0 -> "Bullish (Potensi Naik)"
+                selisihPrediksi < 0 -> "Bearish (Potensi Turun)"
+                else -> "Sideways (Stabil)"
+            }
+            val warnaTren = when {
+                selisihPrediksi > 0 -> warnaHijau
+                selisihPrediksi < 0 -> warnaMerah
+                else -> Color.Gray
+            }
 
             // Kartu Pengatur Target Jual Sesuai Tick
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Atur Target Harga Jual",
+                        text = "Prediksi Tren Sesi Berikutnya",
                         style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Estimasi Harga: ${viewModel.formatRupiah(hargaPrediksi)}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = warnaTren
                     )
                     Text(
-                        text = "Fraksi harga (1 Tick) saham ini: Rp $nilaiTick",
-                        style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
+                        text = "Sinyal Tren (5 Hari): $arahTren",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = warnaTren
+                    )
+                    if (jumlahLot > 0) {
+                        val potensiDariPrediksi = (jumlahLot * hargaPrediksi * 100) - modalTotal
+                        Text(
+                            text = "Proyeksi Untung/Rugi Prediksi: ${
+                                viewModel.formatRupiah(
+                                    potensiDariPrediksi
+                                )
+                            }",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // 3. Kartu Target Jual Sesuai Tick Simulasi Notifikasi
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Atur Target Jual (Tick: Rp $nilaiTick)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Target Jual: ${viewModel.formatRupiah(targetJual)}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Tombol Naik/Turun sesuai Tick
                     Row {
                         Button(
                             onClick = { viewModel.ubahTargetSesuaiTick(kodeSaham, naik = false) },
                             colors = ButtonDefaults.buttonColors(containerColor = warnaMerah)
                         ) {
-                            Text(text = "- 1 Tick (Rp $nilaiTick)")
+                           Text(text = "- 1 Tick")
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Button(
                             onClick = { viewModel.ubahTargetSesuaiTick(kodeSaham, naik = true) },
                             colors = ButtonDefaults.buttonColors(containerColor = warnaHijau)
                         ) {
-                            Text(text = "+ 1 Tick (Rp $nilaiTick)")
+                            Text(text = "+ 1 Tick")
                         }
                     }
 
-                    // Hitung Potensi Untung/Rugi di Target Tersebut
                     if (jumlahLot > 0) {
-                        val potensiHasil = (jumlahLot * targetJual * 100) - modalTotal
-                        val warnaPotensi = if (potensiHasil >= 0) warnaHijau else warnaMerah
-                        Spacer(modifier = Modifier.height(12.dp))
+                        val potensiTarget = (jumlahLot * targetJual * 100) - modalTotal
+                        val persenTarget = (potensiTarget.toDouble() / modalTotal.toDouble()) * 100.0
+                        val warnaTarget = if (potensiTarget >=0) warnaHijau else warnaMerah
+                        val teksPersenTarget = String.format(Locale.US, "%.2f", persenTarget)
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Estimasi Selisih: ${viewModel.formatRupiah(potensiHasil)}",
-                            color = warnaPotensi
+                            text = "Potensi Untung/Rugi di Target: ${viewModel.formatRupiah(potensiTarget)} ($teksPersenTarget%)",
+                            fontWeight = FontWeight.Bold,
+                            color = warnaTarget
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Tombol Uji Coba Kenaikan Harga Pasar untuk Memicu Notifikasi
             Button(
                 onClick = { viewModel.simulasiHargaPasarNaik(context, kodeSaham) },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = "Simulasi Harga Pasar Naik +1 Tick (Tes Notifikasi)")
+                Text(text = "Simulasi Harga Naik +1 Tick (Tes Notifikasi")
             }
         }
     }

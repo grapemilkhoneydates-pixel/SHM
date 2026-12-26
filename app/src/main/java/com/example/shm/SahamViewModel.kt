@@ -34,6 +34,11 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
 
     // Menyimpan target harga jual yang dipasang pengguna
     val targetJualMap = mutableStateMapOf<String, Int>()
+
+    val riwayatHargaMap = mutableStateMapOf<String, List<Double>>()
+    var sedangMemuatHarga by mutableStateOf(false)
+        private set
+
     var kataKunci by mutableStateOf("")
         private set
     // State baru untuk menampung data yang datang dari internet
@@ -64,6 +69,7 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         muatKutipanBaru()
+        perbaruiSemuaHargaLive(getApplication())
     }
 
     fun muatKutipanBaru() {
@@ -148,6 +154,49 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         val targetDipasang = targetJualMap[kodeSaham] ?: 0
         if (targetDipasang > 0 && hargaBaru >= targetDipasang) {
             SahamHelper.kirimNotifikasiTarget(context, kodeSaham, targetDipasang)
+        }
+    }
+
+    fun perbaruiSemuaHargaLive(context: Context) {
+        viewModelScope.launch {
+            sedangMemuatHarga = true
+            for (saham in daftarSaham) {
+                try {
+                    // Tambahkan akhiran .JK untuk kode saham Bursa Efek Indonesia
+                    val respons = StockRetrofitClient.instance.ambilDataSaham(
+                        "${saham.kode}.JK",
+                        timestamp = System.currentTimeMillis()
+                    )
+                    val hasil = respons.chart?.result?.firstOrNull()
+
+
+                    val daftarClose = hasil?.indicators?.quote?.firstOrNull()?.close?.filterNotNull() ?: emptyList()
+                    val hargaDariCloseTerakhir = daftarClose.lastOrNull()?.toInt()
+                    val hargaMeta = hasil?.meta?.regularMarketPrice?.toInt()
+
+                    // Prioritaskan harga penutupan terakhir dari grafik jika tersedia
+                    val hargaLive = hargaDariCloseTerakhir ?: hargaMeta
+
+                    if (hargaLive != null && hargaLive > 0) {
+                        hargaPasarAktif[saham.kode] = hargaLive
+
+                        // Cek apakah harga pasar langsung menyentuh target jual
+                        val targetDipasang = targetJualMap[saham.kode] ?: 0
+                        if (targetDipasang > 0 && hargaLive >= targetDipasang) {
+                            SahamHelper.kirimNotifikasiTarget(context,saham.kode, targetDipasang)
+                        }
+                    }
+
+                    if (daftarClose.isNotEmpty()) {
+                        riwayatHargaMap[saham.kode] = daftarClose
+                    }
+                } catch (e: Exception) {
+                    // Tampilkan pesan error asli di kartu atas layar utama agar mudah dilacak
+                    // Jika gagal/offline, tetap pertahankan harga terakhir yang ada
+                    kutipanHariIni = "Error ${saham.kode}: ${e.javaClass.simpleName} - ${e.message}"
+                }
+            }
+            sedangMemuatHarga = false
         }
     }
 }
