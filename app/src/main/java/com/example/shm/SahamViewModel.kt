@@ -1,5 +1,6 @@
 package com.example.shm
 
+import android.R
 import java.text.NumberFormat
 import java.util.Locale
 import android.app.Application
@@ -27,6 +28,12 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
 
     //3. Memori Keranjang lot & kata kunci pencarian
     val keranjangLot = mutableStateMapOf<String, Int>()
+
+    // Menyimpan harga pasar aktif tiap saham (bisa berubah saat disimulasikan)
+    val hargaPasarAktif = mutableStateMapOf<String, Int>()
+
+    // Menyimpan target harga jual yang dipasang pengguna
+    val targetJualMap = mutableStateMapOf<String, Int>()
     var kataKunci by mutableStateOf("")
         private set
     // State baru untuk menampung data yang datang dari internet
@@ -38,6 +45,12 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             val lotTersimpan = prefs.getInt(saham.kode, 0)
             if (lotTersimpan > 0) {
                 keranjangLot[saham.kode] = lotTersimpan
+            }
+            hargaPasarAktif[saham.kode] = saham.hargaPerLembar
+
+            val targetTersimpan = prefs.getInt("TARGET_${saham.kode}", 0)
+            if (targetTersimpan > 0) {
+                targetJualMap[saham.kode] = targetTersimpan
             }
         }
 
@@ -108,6 +121,34 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
     fun formatRupiah(angka: Int): String {
         val formatIndonesia = NumberFormat.getNumberInstance(Locale("id", "ID"))
         return "Rp ${formatIndonesia.format(angka)}"
+    }
+
+    fun ubahTargetSesuaiTick(kodeSaham: String, naik: Boolean) {
+        val hargaDasar = hargaPasarAktif[kodeSaham] ?: 0
+        val targetSekarang = targetJualMap[kodeSaham] ?: hargaDasar
+        val tick = SahamHelper.hitungTick(targetSekarang)
+
+        val targetBaru = if (naik) {
+            targetSekarang + tick
+        } else {
+            (targetSekarang - tick).coerceAtLeast(1)
+        }
+
+        targetJualMap[kodeSaham] = targetBaru
+        prefs.edit().putInt("TARGET_$kodeSaham", targetBaru).apply()
+    }
+
+    fun simulasiHargaPasarNaik(context: Context, kodeSaham: String) {
+        val hargaSekarang = hargaPasarAktif[kodeSaham] ?: return
+        val tick = SahamHelper.hitungTick(hargaSekarang)
+        val hargaBaru = hargaSekarang + tick
+        hargaPasarAktif[kodeSaham] = hargaBaru
+
+        // Cek apakah harga pasar baru menyentuh atau melewati target jual!
+        val targetDipasang = targetJualMap[kodeSaham] ?: 0
+        if (targetDipasang > 0 && hargaBaru >= targetDipasang) {
+            SahamHelper.kirimNotifikasiTarget(context, kodeSaham, targetDipasang)
+        }
     }
 }
 
