@@ -51,7 +51,9 @@ data class YahooResult(
 )
 
 data class YahooMeta(
-    val regularMarketPrice: Double?
+    val regularMarketPrice: Double?,
+    val longName: String?,
+    val shortName: String
 )
 
 data class YahooIndicators(

@@ -114,7 +114,7 @@ fun DetailSahamScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         if (saham != null) {
-            val modalTotal = jumlahLot * saham.hargaPerLembar * 100
+            val modalTotal = jumlahLot * hargaPasar * 100
             val nilaiPasarTotal = jumlahLot * hargaPasar * 100
             val untungRugiSekarang = nilaiPasarTotal - modalTotal
             val persenSekarang = if (modalTotal > 0) {
@@ -133,7 +133,7 @@ fun DetailSahamScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(text = "Harga Beli Acuan: ${viewModel.formatRupiah(saham.hargaPerLembar)}")
+                    Text(text = "Harga Beli Acuan (Live): ${viewModel.formatRupiah(hargaPasar)}")
                     Text(
                         text = "Harga Pasar (Live): ${viewModel.formatRupiah(hargaPasar)}",
                         fontWeight = FontWeight.Bold,
