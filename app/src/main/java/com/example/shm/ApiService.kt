@@ -60,8 +60,12 @@ data class YahooIndicators(
     val quote: List<YahooQuote>?
 )
 data class YahooQuote(
+    val open: List<Double?>?,
+    val high: List<Double?>?,
+    val low: List<Double?>?,
     val close: List<Double?>?
 )
+
 
 //3. Layanan API Harga Saham Indonesia (.JK)
 interface StockApiService {
@@ -73,7 +77,7 @@ interface StockApiService {
     @GET("v8/finance/chart/{symbol}")
     suspend fun ambilDataSaham(
         @Path("symbol") symbol: String,
-        @Query("range") range: String = "5d",
+        @Query("range") range: String = "1mo",
         @Query("interval") interval: String = "1d",
         @Query("includePrePost") includePrePost: Boolean = false,
         @Query("_") timestamp: Long = System.currentTimeMillis(),

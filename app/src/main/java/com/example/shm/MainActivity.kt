@@ -1,6 +1,15 @@
 package com.example.shm
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,9 +23,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
@@ -46,13 +55,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.shm.ui.theme.SHMTheme
 import java.util.Locale
-
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -69,10 +78,9 @@ class MainActivity : ComponentActivity() {
                         startDestination = "watchlist",
                         modifier = Modifier.padding(innerPadding)
                     ) {
-                        // Rute 1: Halaman Utama Watchlist
                         composable("watchlist") {
                             Greeting(
-                                name = "IDX LQ45",
+                                name = "Android",
                                 viewModel = sharedViewModel,
                                 onPilihSaham = { kodeSaham ->
                                     navController.navigate("detail/$kodeSaham")
@@ -80,7 +88,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        // Rute 2: Halaman Detail Saham
                         composable("detail/{kodeSaham}") { backStackEntry ->
                             val kode = backStackEntry.arguments?.getString("kodeSaham") ?: ""
                             DetailSahamScreen(
@@ -103,7 +110,6 @@ fun Greeting(
     viewModel: SahamViewModel = viewModel(),
     onPilihSaham: (String) -> Unit = {}
 ) {
-    //Warna khas aplikasi investasi
     val warnaHijauSaham = Color(0xFF1B873F)
     val warnaMerahSaham = Color(0xFFC62828)
     val context = LocalContext.current
@@ -112,8 +118,15 @@ fun Greeting(
     var inputKodeBaru by remember { mutableStateOf("") }
     var inputNamaBaru by remember { mutableStateOf("") }
 
-    Column(modifier = modifier.padding(16.dp)) {
-        // Judul utama dengan tipografi besar & tebal
+    // Ambil 1 saham pertama yang cocok dengan pencarian (atau saham pertama jika pencarian kosong)
+    val sahamAktif = viewModel.sahamTersaring.firstOrNull()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp)
+    ) {
+        // 1. HEADER JUDUL + TOMBOL + SAHAM
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -126,7 +139,7 @@ fun Greeting(
             )
 
             Button(
-                onClick = { tampilkanDialogTambah = true},
+                onClick = { tampilkanDialogTambah = true },
                 colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham)
             ) {
                 Icon(
@@ -137,40 +150,14 @@ fun Greeting(
                 Text(text = "Saham")
             }
         }
-        Spacer(modifier = Modifier.height(1.dp))
 
-        // Kartu kutipan internet plus tombol refresh
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(1.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = viewModel.kutipanHariIni,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = {
-                    viewModel.muatKutipanBaru()
-                    viewModel.perbaruiSemuaHargaLive(context)
-                }) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Muat ulang kutipan"
-                    )
-                }
-            }
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Spacer(modifier = Modifier.height(1.dp))
-
-        // Kotak pencarian dengan ikon kaca pembesar
+        // 2. KOTAK PENCARIAN EMITEN
         OutlinedTextField(
             value = viewModel.kataKunci,
             onValueChange = { teksBaru -> viewModel.ubahKataKunci(teksBaru) },
-            label = { Text("Cari kode atau nama saham...")},
+            label = { Text("Cari kode atau nama saham (misal: BRPT)...") },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
@@ -181,20 +168,24 @@ fun Greeting(
             singleLine = true
         )
 
-        Spacer(modifier = Modifier.height(1.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Daftar Kartu saham
-        // Daftar Kartu Saham Lengkap Susuai Skema Anda
-        LazyColumn(modifier = Modifier.weight(1f)) {
-            items(viewModel.sahamTersaring) { saham ->
-                val jumlahLot = viewModel.keranjangLot[saham.kode] ?: 0
-                val hargaLive = viewModel.hargaPasarAktif[saham.kode] ?: saham.hargaPerLembar
-                val targetJual = viewModel.targetJualMap[saham.kode] ?: hargaLive
+        // 3. AREA KONTEN UTAMA (Menampilkan 1 Saham Aktif)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            if (sahamAktif != null) {
+                val jumlahLot = viewModel.keranjangLot[sahamAktif.kode] ?: 0
+                val hargaLive = viewModel.hargaPasarAktif[sahamAktif.kode] ?: sahamAktif.hargaPerLembar
+                val targetJual = viewModel.targetJualMap[sahamAktif.kode] ?: hargaLive
                 val nilaiTick = SahamHelper.hitungTick(targetJual)
-                val statusHit = viewModel.dapatkanTeksStatusHit(saham.kode)
-                val sudahHit = viewModel.waktuKenaTargetMap.containsKey(saham.kode)
+                val statusHit = viewModel.dapatkanTeksStatusHit(sahamAktif.kode)
+                val sudahHit = viewModel.waktuKenaTargetMap.containsKey(sahamAktif.kode)
                 val totalBeli = jumlahLot * hargaLive * 100
-                val riwayatHarga = viewModel.riwayatHargaMap[saham.kode] ?: emptyList()
+
+                val riwayatHarga = viewModel.riwayatHargaMap[sahamAktif.kode] ?: emptyList()
                 val hargaPrediksi = SahamHelper.hitungPrediksiHarga(riwayatHarga, hargaLive)
                 val selisihPrediksi = hargaPrediksi - hargaLive
                 val arahTren = when {
@@ -208,21 +199,46 @@ fun Greeting(
                     else -> Color.Gray
                 }
 
-                // State kotak ketik target manual untuk masing-masing kartu saham
-                var teksTargetManual by remember(targetJual) {
+                var teksTargetManual by remember(sahamAktif.kode, targetJual) {
                     mutableStateOf(targetJual.toString())
                 }
 
+                // A. PANEL CHART CANDLESTICK UNTUK 1 SAHAM AKTIF
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Chart: IDX:${sahamAktif.kode}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            IconButton(onClick = { viewModel.perbaruiSemuaHargaLive(context) }) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Segarkan Harga Live"
+                                )
+                            }
+                        }
+
+                        TradingViewChart(kodeSaham = sahamAktif.kode)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // B. KARTU DETAIL 1 SAHAM AKTIF
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                        .clickable { onPilihSaham(saham.kode)}
+                        .clickable { onPilihSaham(sahamAktif.kode) }
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        // Nama Emiten & Kode Saham
                         Text(
-                            text = "${saham.kode} - ${saham.namaPerusahaan}",
+                            text = "${sahamAktif.kode} - ${sahamAktif.namaPerusahaan}",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = warnaHijauSaham
@@ -230,26 +246,24 @@ fun Greeting(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // 1. TABEL: PRICE | TARGET | HIT
+                        // Tabel 3 Kolom: Price | Target | Hit
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text(
                                 text = "Price",
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = Color.Gray,
                                 modifier = Modifier.weight(1f)
                             )
-
                             Text(
                                 text = "Target",
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Green,
+                                color = Color.Gray,
                                 modifier = Modifier.weight(1f)
                             )
-
                             Text(
                                 text = "Hit",
                                 fontWeight = FontWeight.Bold,
-                                color = warnaHijauSaham,
+                                color = Color.Gray,
                                 modifier = Modifier.weight(1.2f)
                             )
                         }
@@ -263,17 +277,14 @@ fun Greeting(
                             Text(
                                 text = viewModel.formatRupiah(hargaLive),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
                                 modifier = Modifier.weight(1f)
                             )
-
                             Text(
                                 text = viewModel.formatRupiah(targetJual),
                                 fontWeight = FontWeight.Bold,
-                                color = Color.Green,
+                                color = warnaHijauSaham,
                                 modifier = Modifier.weight(1f)
                             )
-
                             Text(
                                 text = statusHit,
                                 style = MaterialTheme.typography.bodySmall,
@@ -285,7 +296,7 @@ fun Greeting(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        //2. UBAH TARGET MANUAL + TOMBOL SET
+                        // Ubah Target Manual + Set
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -307,7 +318,7 @@ fun Greeting(
                                 onClick = {
                                     val angkaManual = teksTargetManual.toIntOrNull()
                                     if (angkaManual != null && angkaManual > 0) {
-                                        viewModel.aturTargetJual(saham.kode, angkaManual)
+                                        viewModel.aturTargetJual(sahamAktif.kode, angkaManual)
                                     }
                                 }
                             ) {
@@ -317,30 +328,31 @@ fun Greeting(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // 3. TOMBOL - TARGET | + TARGET (Sesuai Tick)
+                        // Tombol - TICK | + TICK
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = { viewModel.ubahTargetSesuaiTick(saham.kode, naik = false) },
+                                onClick = { viewModel.ubahTargetSesuaiTick(sahamAktif.kode, naik = false) },
                                 colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(text = "- TICK")
+                                Text(text = "- TICK (Rp $nilaiTick)")
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
-                                onClick = { viewModel.ubahTargetSesuaiTick(saham.kode, naik = true) },
+                                onClick = { viewModel.ubahTargetSesuaiTick(sahamAktif.kode, naik = true) },
                                 colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text(text = "+ TICK")
+                                Text(text = "+ TICK (Rp $nilaiTick)")
                             }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
+                        // Tombol - Lot | + Lot
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = { viewModel.kurangiLot(saham.kode) },
+                                onClick = { viewModel.kurangiLot(sahamAktif.kode) },
                                 colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -348,7 +360,7 @@ fun Greeting(
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(
-                                onClick = {viewModel.tambahLot(saham.kode) },
+                                onClick = { viewModel.tambahLot(sahamAktif.kode) },
                                 colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -358,12 +370,14 @@ fun Greeting(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // 5. INFO KEPEMILIKAN LOT & SUBTOTAL
+                        // Info Lot & Subtotal
                         Text(
-                            text = "Lot: $jumlahLot | Subtotal: ${viewModel.formatRupiah(totalBeli)}",
+                            text = "Lot: $jumlahLot  •  Subtotal: ${viewModel.formatRupiah(totalBeli)}",
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.bodyMedium
                         )
+
+                        // Potensi Untung/Rugi di Target
                         if (jumlahLot > 0) {
                             val nilaiTargetTotal = jumlahLot * targetJual * 100
                             val potensiTarget = nilaiTargetTotal - totalBeli
@@ -392,11 +406,11 @@ fun Greeting(
                             )
                         }
 
-
+                        // Prediksi Tren Sesi Berikutnya
                         HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
                         Text(
-                            text = "Prediksi",
+                            text = "Prediksi Tren Sesi Berikutnya",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -423,17 +437,40 @@ fun Greeting(
                         }
                     }
                 }
+            } else {
+                // Jika saham yang dicari belum ada di daftar
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Emiten \"${viewModel.kataKunci}\" belum ada di watchlist.",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                inputKodeBaru = viewModel.kataKunci.uppercase()
+                                tampilkanDialogTambah = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham)
+                        ) {
+                            Text(text = "+ Tambahkan ${viewModel.kataKunci.uppercase()} Sekarang")
+                        }
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Kartu Ringkasan Total Bawah
+        // 4. KARTU RINGKASAN TOTAL PORTOFOLIO DI BAGIAN BAWAH
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -459,24 +496,24 @@ fun Greeting(
             }
         }
 
-        //Dialog Pop-Up untuk Menambah Kode Saham Baru
+        // Dialog Tambah Saham Baru
         if (tampilkanDialogTambah) {
             AlertDialog(
                 onDismissRequest = { tampilkanDialogTambah = false },
-                title = {Text(text = "Tambah Emiten Baru (IDX)") },
+                title = { Text(text = "Tambah Emiten Baru (IDX)") },
                 text = {
                     Column {
                         OutlinedTextField(
                             value = inputKodeBaru,
                             onValueChange = { inputKodeBaru = it },
-                            label = { Text("Kode Saham (contoh: ANTM)") },
+                            label = { Text("Kode Saham (contoh: BRMS)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         OutlinedTextField(
                             value = inputNamaBaru,
-                            onValueChange = {inputNamaBaru = it },
+                            onValueChange = { inputNamaBaru = it },
                             label = { Text("Nama Perusahaan (opsional)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -488,13 +525,14 @@ fun Greeting(
                         onClick = {
                             if (inputKodeBaru.isNotBlank()) {
                                 viewModel.tambahSahamBaru(context, inputKodeBaru, inputNamaBaru)
+                                viewModel.ubahKataKunci(inputKodeBaru.trim().uppercase())
                                 inputKodeBaru = ""
                                 inputNamaBaru = ""
                                 tampilkanDialogTambah = false
                             }
                         }
                     ) {
-                        Text("Simpan & Cek Harga")
+                        Text("Simpan & Tampilkan")
                     }
                 },
                 dismissButton = {
@@ -507,6 +545,158 @@ fun Greeting(
     }
 }
 
+@Composable
+fun TradingViewChart(
+    kodeSaham: String,
+    modifier: Modifier = Modifier,
+    viewModel: SahamViewModel = viewModel()
+) {
+    val candles = viewModel.candleMap[kodeSaham] ?: emptyList()
+    val targetJual = (viewModel.targetJualMap[kodeSaham] ?: 0).toDouble()
+
+    if (candles.isEmpty()) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(Color(0xFF131722)),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Memuat grafik candlestick $kodeSaham...",
+                color = Color.LightGray,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        return
+    }
+
+    val hargaTertinggiData = candles.maxOf { it.high }
+    val hargaTerendahData = candles.minOf { it.low }
+    val hargaMax = if (targetJual > 0) maxOf(hargaTertinggiData, targetJual) else hargaTertinggiData
+    val hargaMin = if (targetJual > 0) minOf(hargaTerendahData, targetJual) else hargaTerendahData
+    val rentang = (hargaMax - hargaMin).coerceAtLeast(1.0)
+
+    val warnaBg = Color(0xFF131722)
+    val warnaHijauCandle = Color(0xFF26A69A)
+    val warnaMerahCandle = Color(0xFFEF5350)
+    val warnaGarisMA = Color(0xFFFFB300)
+    val warnaGarisTarget = Color(0xFF42A5F5)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(warnaBg)
+            .padding(8.dp)
+    ) {
+        // Keterangan Harga Tertinggi, Terendah & Legenda
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "High: ${viewModel.formatRupiah(hargaTertinggiData.toInt())}",
+                color = warnaHijauCandle,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = "MA5 (Kuning) • Target (Biru)",
+                color = Color.LightGray,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = "Low: ${viewModel.formatRupiah(hargaTerendahData.toInt())}",
+                color = warnaMerahCandle,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+        ) {
+            val lebar = size.width
+            val tinggi = size.height
+            val slotLebar = lebar / candles.size
+            val lebarBody = (slotLebar * 0.6f).coerceAtLeast(4f)
+
+            fun keY(harga: Double): Float {
+                val rasio = ((harga - hargaMin) / rentang).toFloat()
+                return tinggi - (rasio * tinggi)
+            }
+
+            // 1. Gambar garis bantu horizontal tipis (Grid)
+            for (g in 1..3) {
+                val yGrid = (tinggi / 4f) * g
+                drawLine(
+                    color = Color.White.copy(alpha = 0.08f),
+                    start = Offset(0f, yGrid),
+                    end = Offset(lebar, yGrid),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            // 2. Gambar setiap batang Candlestick (Sumbu High-Low & Badan Open-Close)
+            val jalurMA = Path()
+            candles.forEachIndexed { idx, candle ->
+                val xTengah = (idx * slotLebar) + (slotLebar / 2f)
+                val isNaik = candle.close >= candle.open
+                val warna = if (isNaik) warnaHijauCandle else warnaMerahCandle
+
+                val yHigh = keY(candle.high)
+                val yLow = keY(candle.low)
+                val yOpen = keY(candle.open)
+                val yClose = keY(candle.close)
+
+                // Gambar garis sumbu atas-bawah (Wick)
+                drawLine(
+                    color = warna,
+                    start = Offset(xTengah, yHigh),
+                    end = Offset(xTengah, yLow),
+                    strokeWidth = 1.5.dp.toPx()
+                )
+
+                // Gambar kotak badan candle (Body)
+                val yAtasBody = minOf(yOpen, yClose)
+                val tinggiBody = kotlin.math.abs(yClose - yOpen).coerceAtLeast(2.dp.toPx())
+                drawRect(
+                    color = warna,
+                    topLeft = Offset(xTengah - (lebarBody / 2f), yAtasBody),
+                    size = Size(lebarBody, tinggiBody)
+                )
+
+                // Hitung rata-rata bergerak 5 hari (MA5)
+                val mulaiMa = (idx - 4).coerceAtLeast(0)
+                val rataMa = candles.subList(mulaiMa, idx + 1).map { it.close }.average()
+                val yMa = keY(rataMa)
+                if (idx == 0) jalurMA.moveTo(xTengah, yMa) else jalurMA.lineTo(xTengah, yMa)
+            }
+
+            // 3. Gambar garis Moving Average (MA5) warna kuning
+            drawPath(
+                path = jalurMA,
+                color = warnaGarisMA,
+                style = Stroke(width = 2.dp.toPx())
+            )
+
+            // 4. Gambar garis putus-putus Target Jual Anda warna biru
+            if (targetJual > 0) {
+                val yTarget = keY(targetJual)
+                drawLine(
+                    color = warnaGarisTarget,
+                    start = Offset(0f, yTarget),
+                    end = Offset(lebar, yTarget),
+                    strokeWidth = 1.5.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), 0f)
+                )
+            }
+        }
+    }
+}
 @Preview(showBackground = true)
 @Composable
 fun GreetingPreview() {
@@ -514,8 +704,3 @@ fun GreetingPreview() {
         Greeting("Android")
     }
 }
-data class Saham(
-    val kode: String,
-    val namaPerusahaan: String,
-    val hargaPerLembar: Int
-)

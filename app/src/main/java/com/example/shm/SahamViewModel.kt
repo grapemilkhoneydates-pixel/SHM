@@ -1,56 +1,71 @@
 package com.example.shm
 
-import androidx.compose.runtime.mutableStateListOf
-import java.text.NumberFormat
-import java.util.Locale
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import java.io.DataInput
+import java.text.NumberFormat
+import java.util.Locale
+
+data class Saham(
+    val kode: String,
+    val namaPerusahaan: String,
+    val hargaPerLembar: Int
+)
+
+data class CandleData(
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double
+)
+
 
 class SahamViewModel(application: Application) : AndroidViewModel(application) {
-    //1. Akses penyimpanan lokal HP langsung dari ViewModel
-    private val prefs = application.getSharedPreferences("portofolio_shm_prefs", Context.MODE_PRIVATE)
 
-    //2. Sumber data daftar saham
+    // 1. Daftar Saham Bawaan & Dinamis (bisa ditambah pengguna)
     val daftarSaham = mutableStateListOf(
-        Saham("BBCA", "Bank Central Asia Tbk", 5975),
-        Saham("BBRI", "Bank Rakyat Indonesia Tbk", 3040),
-        Saham("BMRI", "Bank Mandiri Tbk", 3890),
-        Saham("TLKM", "Telkom Indonesia Tbk", 2200),
-        Saham("ASII", "Astra International Tbk", 5600),
-        Saham("BRPT", "Barito Pacific Tbk", 610)
+        Saham("BBCA", "PT Bank Central Asia Tbk", 5950),
+        Saham("BBRI", "PT Bank Rakyat Indonesia (Persero) Tbk", 2990),
+        Saham("BMRI", "PT Bank Mandiri (Persero) Tbk", 3890),
+        Saham("TLKM", "PT Telkom Indonesia (Persero) Tbk", 2200),
+        Saham("ASII", "PT Astra International Tbk", 5600),
+        Saham("BRPT", "PT Barito Pacific Tbk", 665)
     )
 
-    //3. Memori Keranjang lot & kata kunci pencarian
+    // 2. Akses Penyimpanan Permanen HP
+    private val prefs = application.getSharedPreferences(
+        "portofolio_saham_prefs",
+        Context.MODE_PRIVATE
+    )
+
+    // 3. State yang dipantau oleh layar UI
     val keranjangLot = mutableStateMapOf<String, Int>()
-
-    // Menyimpan harga pasar aktif tiap saham (bisa berubah saat disimulasikan)
     val hargaPasarAktif = mutableStateMapOf<String, Int>()
-
-    // Menyimpan target harga jual yang dipasang pengguna
     val targetJualMap = mutableStateMapOf<String, Int>()
     val waktuMulaiTargetMap = mutableStateMapOf<String, Long>()
     val waktuKenaTargetMap = mutableStateMapOf<String, Long>()
-
     val riwayatHargaMap = mutableStateMapOf<String, List<Double>>()
-    var sedangMemuatHarga by mutableStateOf(false)
-        private set
+    val candleMap = mutableStateMapOf<String, List<CandleData>>()
+
 
     var kataKunci by mutableStateOf("")
         private set
-    // State baru untuk menampung data yang datang dari internet
-    var kutipanHariIni by mutableStateOf("Memuat insight pasar dari internet")
 
-    //4. Blok init otomatis berjalan 1 kali saat ViewModel dibuat (memuat data lama dari HP)
+    var kutipanHariIni by mutableStateOf("Memuat insight pasar dari internet...")
+        private set
+
+    var sedangMemuatHarga by mutableStateOf(false)
+        private set
+
+    // 4. Inisialisasi data tersimpan dan tarik harga terbaru saat pertama kali dibuka
     init {
-        // Muat daftar saham custom yang pernah ditambahkan pengguna
         val daftarCustomTersimpan = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet()) ?: emptySet()
         for (item in daftarCustomTersimpan) {
             val bagian = item.split("|")
@@ -84,43 +99,19 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             if (kenaTersimpan > 0L) {
                 waktuKenaTargetMap[saham.kode] = kenaTersimpan
             }
-
         }
 
-        // Mengambil data dari internet secara asinkron (Caroutines)
-        viewModelScope.launch {
-            try {
-                val hasil = RetrofitClient.instance.ambilKutipanAcak()
-                kutipanHariIni = "\"${hasil.quote}\" - ${hasil.author}"
-            } catch (e: Exception) {
-                kutipanHariIni = "Mode Offline (Gagal memuat data internet)"
-            }
-        }
         muatKutipanBaru()
-        perbaruiSemuaHargaLive(getApplication())
+        perbaruiSemuaHargaLive(application)
     }
 
-    fun muatKutipanBaru() {
-        kutipanHariIni = "Memuat insight pasar..."
-        viewModelScope.launch {
-            try {
-                val hasil = RetrofitClient.instance.ambilKutipanAcak()
-                kutipanHariIni = "\"${hasil.quote}\" - ${hasil.author}"
-            } catch (e: Exception) {
-                kutipanHariIni = "Mode Offline (Gagal memuat data internet)"
-            }
-        }
-    }
-
-
-    //5. Daftar saham yang otomatis tersaring sesuai kata kunci
+    // 5. Data tersaring & total portofolio berbasis harga live
     val sahamTersaring: List<Saham>
         get() = daftarSaham.filter { saham ->
             saham.kode.contains(kataKunci, ignoreCase = true) ||
                     saham.namaPerusahaan.contains(kataKunci, ignoreCase = true)
         }
 
-    //6. Total keseluruhan portofolio
     val totalSemuaPortofolio: Int
         get() = daftarSaham.sumOf { saham ->
             val lot = keranjangLot[saham.kode] ?: 0
@@ -128,14 +119,19 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             lot * hargaLive * 100
         }
 
-    //7. Fungsi-fungsi aksi yang dipanggil oleh layar(View)
+    // 6. Fungsi Pencarian & Format Rupiah
     fun ubahKataKunci(teksBaru: String) {
         kataKunci = teksBaru
     }
 
-    fun  tambahLot(kodeSaham: String) {
-        val lotSekarang = keranjangLot[kodeSaham] ?: 0
-        val lotBaru = lotSekarang + 1
+    fun formatRupiah(angka: Int): String {
+        val formatIndonesia = NumberFormat.getNumberInstance(Locale("id", "ID"))
+        return "Rp ${formatIndonesia.format(angka)}"
+    }
+
+    // 7. Fungsi Tambah, Kurangi, & Reset Lot
+    fun tambahLot(kodeSaham: String) {
+        val lotBaru = (keranjangLot[kodeSaham] ?: 0) + 1
         keranjangLot[kodeSaham] = lotBaru
         prefs.edit().putInt(kodeSaham, lotBaru).apply()
     }
@@ -149,16 +145,47 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Pada fungsi fungsi resetSemua didalam , jika hanya ingin menghapus
-    // jumlah lot tanpa menghapus saham custom yang sudah ditambahkan, bisa menggunaka
-    // prefs.edit().remove() per kode saham atau membiarkan resetSemua() mereset seluruh data ke awal
     fun resetSemua() {
         keranjangLot.clear()
-        prefs.edit().clear().apply()
+        val editor = prefs.edit()
+        for (saham in daftarSaham) {
+            editor.remove(saham.kode)
+        }
+        editor.apply()
     }
-    fun formatRupiah(angka: Int): String {
-        val formatIndonesia = NumberFormat.getNumberInstance(Locale("id", "ID"))
-        return "Rp ${formatIndonesia.format(angka)}"
+
+    // 8. Fungsi Input Saham Baru Secara Mandiri
+    fun tambahSahamBaru(context: Context, kodeInput: String, namaInput: String) {
+        val kodeBersih = kodeInput.trim().uppercase()
+        val namaBersih = namaInput.trim().ifEmpty { "$kodeBersih Tbk" }
+
+        if (kodeBersih.isEmpty() || daftarSaham.any { it.kode == kodeBersih }) return
+
+        val sahamBaru = Saham(kodeBersih, namaBersih, 100)
+        daftarSaham.add(sahamBaru)
+        hargaPasarAktif[kodeBersih] = 100
+
+        val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
+        setLama.add("$kodeBersih|$namaBersih")
+        prefs.edit().putStringSet("CUSTOM_SAHAM_SET", setLama).apply()
+
+        perbaruiSemuaHargaLive(context)
+    }
+
+    // 9. Fungsi Target Manual, Fraksi Tick IDX, & Pencatatan Hit
+    fun aturTargetJual(kodeSaham: String, targetBaru: Int) {
+        val hargaValid = targetBaru.coerceAtLeast(1)
+        val waktuSekarang = System.currentTimeMillis()
+
+        targetJualMap[kodeSaham] = hargaValid
+        waktuMulaiTargetMap[kodeSaham] = waktuSekarang
+        waktuKenaTargetMap.remove(kodeSaham)
+
+        prefs.edit()
+            .putInt("TARGET_$kodeSaham", hargaValid)
+            .putLong("MULAI_$kodeSaham", waktuSekarang)
+            .remove("KENA_$kodeSaham")
+            .apply()
     }
 
     fun ubahTargetSesuaiTick(kodeSaham: String, naik: Boolean) {
@@ -171,125 +198,12 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             (targetSekarang - tick).coerceAtLeast(1)
         }
-
-        targetJualMap[kodeSaham] = targetBaru
-        prefs.edit().putInt("TARGET_$kodeSaham", targetBaru).apply()
+        aturTargetJual(kodeSaham, targetBaru)
     }
 
-    fun simulasiHargaPasarNaik(context: Context, kodeSaham: String) {
-        val hargaSekarang = hargaPasarAktif[kodeSaham] ?: return
-        val tick = SahamHelper.hitungTick(hargaSekarang)
-        val hargaBaru = hargaSekarang + tick
-        hargaPasarAktif[kodeSaham] = hargaBaru
-
-        // Cek apakah harga pasar baru menyentuh atau melewati target jual!
-        val targetDipasang = targetJualMap[kodeSaham] ?: 0
-        if (targetDipasang > 0 && hargaBaru >= targetDipasang) {
-            SahamHelper.kirimNotifikasiTarget(context, kodeSaham, targetDipasang)
-        }
-    }
-
-    fun perbaruiSemuaHargaLive(context: Context) {
-        viewModelScope.launch {
-            sedangMemuatHarga = true
-            for (saham in daftarSaham) {
-                try {
-                    // Tambahkan akhiran .JK untuk kode saham Bursa Efek Indonesia
-                    val respons = StockRetrofitClient.instance.ambilDataSaham(
-                        "${saham.kode}.JK",
-                        timestamp = System.currentTimeMillis()
-                    )
-                    val hasil = respons.chart?.result?.firstOrNull()
-
-
-                    val daftarClose = hasil?.indicators?.quote?.firstOrNull()?.close?.filterNotNull() ?: emptyList()
-                    val hargaDariCloseTerakhir = daftarClose.lastOrNull()?.toInt()
-                    val hargaMeta = hasil?.meta?.regularMarketPrice?.toInt()
-                    val namaResmiBursa = hasil?.meta?.longName ?: hasil?.meta?.shortName
-
-
-                    // Jika nama emiten masih berupa nama sementara ("KODE Tbk")
-                    // dan server punya nama resmi, perbarui otomatis!
-                    if (!namaResmiBursa.isNullOrBlank() && saham.namaPerusahaan != namaResmiBursa) {
-                        val indeks = daftarSaham.indexOfFirst { it.kode == saham.kode }
-                        if (indeks != -1) {
-                            daftarSaham[indeks] = saham.copy(namaPerusahaan = namaResmiBursa)
-
-                            // Perbarui juga yang tersimpan di Shared Preferences
-                            val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
-                            setLama.removeAll { it.startsWith("${saham.kode}|") }
-                            setLama.add("${saham.kode}|$namaResmiBursa")
-                            prefs.edit().putStringSet("CUSTOM_SAHAM_SET", setLama).apply()
-                        }
-                    }
-
-                    // Prioritaskan harga penutupan terakhir dari grafik jika tersedia
-                    val hargaLive = hargaDariCloseTerakhir ?: hargaMeta
-
-                    if (hargaLive != null && hargaLive > 0) {
-                        hargaPasarAktif[saham.kode] = hargaLive
-
-                        // Cek apakah harga pasar langsung menyentuh target jual
-                        val targetDipasang = targetJualMap[saham.kode] ?: 0
-                        if (targetDipasang > 0 && hargaLive >= targetDipasang) {
-                            SahamHelper.kirimNotifikasiTarget(context,saham.kode, targetDipasang)
-                        }
-                    }
-
-                    if (daftarClose.isNotEmpty()) {
-                        riwayatHargaMap[saham.kode] = daftarClose
-                    }
-                } catch (e: Exception) {
-                    // Tampilkan pesan error asli di kartu atas layar utama agar mudah dilacak
-                    // Jika gagal/offline, tetap pertahankan harga terakhir yang ada
-                    kutipanHariIni = "Error ${saham.kode}: ${e.javaClass.simpleName} - ${e.message}"
-                }
-            }
-            sedangMemuatHarga = false
-        }
-    }
-
-    fun tambahSahamBaru(context: Context, kodeInput: String, namaInput: String) {
-        val kodeBersih = kodeInput.trim().uppercase()
-        val namaBersih = namaInput.trim().ifEmpty { "$kodeBersih Tbk" }
-
-        // Hindari duplikat jika kode saham sudah ada di daftar
-        if (kodeBersih.isEmpty() || daftarSaham.any { it.kode == kodeBersih })return
-
-        val sahamBaru = Saham(kodeBersih, namaBersih, 100)
-        daftarSaham.add(sahamBaru)
-        hargaPasarAktif[kodeBersih] = 100
-
-        // Simpan ke daftar permanen SharedPreferences
-        val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
-        setLama.add("$kodeBersih|$namaBersih")
-        prefs.edit().putStringSet("CUSTOM_SAHAM_SET", setLama ).apply()
-
-        // Langsung tarik harga live dan riwayat 5 hari dari Yahoo Finance
-        perbaruiSemuaHargaLive(context)
-    }
-
-    fun aturTargetJual(kodeSaham: String, targetBaru: Int) {
-        val hargaValid = targetBaru.coerceAtLeast(1)
-        val waktuSekarang = System.currentTimeMillis()
-
-        targetJualMap[kodeSaham] = hargaValid
-        waktuMulaiTargetMap[kodeSaham] = waktuSekarang
-        // Reset status hit karena target baru saja diubah
-        waktuKenaTargetMap.remove(kodeSaham)
-
-        prefs.edit()
-            .putInt("TARGET_$kodeSaham", hargaValid)
-            .putLong("MULAI_$kodeSaham", waktuSekarang)
-            .remove("KENA_$kodeSaham")
-            .apply()
-    }
-
-    // Mencatat waktu hit otomatis jika harga pasar menyentuh target
     fun catatTargetTercapaiJikaKena(context: Context, kodeSaham: String, hargaBaru: Int) {
         val targetDipasang = targetJualMap[kodeSaham] ?: 0
         if (targetDipasang > 0 && hargaBaru >= targetDipasang) {
-            // Catat waktu hit pertama kali jika belum pernah tercatat
             if (!waktuKenaTargetMap.containsKey(kodeSaham)) {
                 val waktuHit = System.currentTimeMillis()
                 waktuKenaTargetMap[kodeSaham] = waktuHit
@@ -299,21 +213,104 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // Menghitung teks status kolom "Hit" (misal: 1 hari atau "Belum kena")
     fun dapatkanTeksStatusHit(kodeSaham: String): String {
         val mulai = waktuMulaiTargetMap[kodeSaham] ?: return "Belum dipasang"
         val kena = waktuKenaTargetMap[kodeSaham]
         val satuHariMs = 24 * 60 * 60 * 1000L
 
         return if (kena != null && kena >= mulai) {
-            // Minimal dihitung 1 hari jika kena pada hari yang sama
             val jumlahHari = ((kena - mulai) / satuHariMs).toInt().coerceAtLeast(1)
             "$jumlahHari hari"
         } else {
             val hariBerjalan = ((System.currentTimeMillis() - mulai) / satuHariMs).toInt()
-            if (hariBerjalan == 0) "Menunggu (Hari ke-1" else "Menunggu ($hariBerjalan hari"
+            if (hariBerjalan == 0) "Menunggu (Hari ke-1)" else "Menunggu ($hariBerjalan hari)"
+        }
+    }
+
+    fun simulasiHargaPasarNaik(context: Context, kodeSaham: String) {
+        val hargaSekarang = hargaPasarAktif[kodeSaham] ?: return
+        val tick = SahamHelper.hitungTick(hargaSekarang)
+        val hargaBaru = hargaSekarang + tick
+        hargaPasarAktif[kodeSaham] = hargaBaru
+
+        catatTargetTercapaiJikaKena(context, kodeSaham, hargaBaru)
+    }
+
+    // 10. Koneksi API Internet (Kutipan & Harga Live Yahoo Finance)
+    fun muatKutipanBaru() {
+        kutipanHariIni = "Memuat insight pasar..."
+        viewModelScope.launch {
+            try {
+                val hasil = RetrofitClient.instance.ambilKutipanAcak()
+                kutipanHariIni = "\"${hasil.quote}\" — ${hasil.author}"
+            } catch (e: Exception) {
+                kutipanHariIni = "Mode Offline (Gagal memuat kutipan)"
+            }
+        }
+    }
+
+    fun perbaruiSemuaHargaLive(context: Context) {
+        viewModelScope.launch {
+            sedangMemuatHarga = true
+            for (saham in daftarSaham) {
+                try {
+                    val respons = StockRetrofitClient.instance.ambilDataSaham(
+                        symbol = "${saham.kode}.JK",
+                        timestamp = System.currentTimeMillis()
+                    )
+                    val hasil = respons.chart?.result?.firstOrNull()
+
+                    val daftarClose = hasil?.indicators?.quote?.firstOrNull()?.close?.filterNotNull() ?: emptyList()
+                    val quote = hasil?.indicators?.quote?.firstOrNull()
+                    val daftarOpen = quote?.open ?: emptyList()
+                    val daftarHigh = quote?.high ?: emptyList()
+                    val daftarLow = quote?.low ?: emptyList()
+                    val daftarCloseMentah = quote?.close ?: emptyList()
+
+                    val listCandleBaru = mutableListOf<CandleData>()
+                    for (i in daftarCloseMentah.indices) {
+                        val o = daftarOpen.getOrNull(i)
+                        val h = daftarHigh.getOrNull(i)
+                        val l = daftarLow.getOrNull(i)
+                        val c = daftarCloseMentah.getOrNull(i)
+                        if (o != null && h != null && l != null && c != null) {
+                            listCandleBaru.add(CandleData(o, h, l, c))
+                        }
+                    }
+                    if (listCandleBaru.isNotEmpty()) {
+                        candleMap[saham.kode] = listCandleBaru
+                    }
+
+                    val hargaDariCloseTerakhir = daftarClose.lastOrNull()?.toInt()
+                    val hargaMeta = hasil?.meta?.regularMarketPrice?.toInt()
+                    val hargaLive = hargaDariCloseTerakhir ?: hargaMeta
+
+                    val namaResmiBursa = hasil?.meta?.longName ?: hasil?.meta?.shortName
+                    if (!namaResmiBursa.isNullOrBlank() && saham.namaPerusahaan != namaResmiBursa) {
+                        val indeks = daftarSaham.indexOfFirst { it.kode == saham.kode }
+                        if (indeks != -1) {
+                            daftarSaham[indeks] = saham.copy(namaPerusahaan = namaResmiBursa)
+
+                            val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
+                            setLama.removeAll { it.startsWith("${saham.kode}|") }
+                            setLama.add("${saham.kode}|$namaResmiBursa")
+                            prefs.edit().putStringSet("CUSTOM_SAHAM_SET", setLama).apply()
+                        }
+                    }
+
+                    if (hargaLive != null && hargaLive > 0) {
+                        hargaPasarAktif[saham.kode] = hargaLive
+                        catatTargetTercapaiJikaKena(context, saham.kode, hargaLive)
+                    }
+
+                    if (daftarClose.isNotEmpty()) {
+                        riwayatHargaMap[saham.kode] = daftarClose
+                    }
+                } catch (e: Exception) {
+                    // Pertahankan data terakhir jika terjadi gangguan jaringan
+                }
+            }
+            sedangMemuatHarga = false
         }
     }
 }
-
-
