@@ -124,7 +124,7 @@ fun Greeting(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(0.dp)
     ) {
         // 1. HEADER JUDUL + TOMBOL + SAHAM
         Row(
@@ -134,7 +134,7 @@ fun Greeting(
         ) {
             Text(
                 text = "IDX LQ45",
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold
             )
 
@@ -146,18 +146,18 @@ fun Greeting(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Tambah Saham"
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(-10.dp))
                 Text(text = "Saham")
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(-10.dp))
 
         // 2. KOTAK PENCARIAN EMITEN
         OutlinedTextField(
             value = viewModel.kataKunci,
             onValueChange = { teksBaru -> viewModel.ubahKataKunci(teksBaru) },
-            label = { Text("Cari kode atau nama saham (misal: BRPT)...") },
+            label = { Text("Search ...") },
             leadingIcon = {
                 Icon(
                     imageVector = Icons.Default.Search,
@@ -168,7 +168,7 @@ fun Greeting(
             singleLine = true
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(-10.dp))
 
         // 3. AREA KONTEN UTAMA (Menampilkan 1 Saham Aktif)
         Column(
@@ -205,14 +205,14 @@ fun Greeting(
 
                 // A. PANEL CHART CANDLESTICK UNTUK 1 SAHAM AKTIF
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(10.dp)) {
+                    Column(modifier = Modifier.padding(0.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Chart: IDX:${sahamAktif.kode}",
+                                text = "   ${sahamAktif.kode}-${sahamAktif.namaPerusahaan}",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -228,7 +228,7 @@ fun Greeting(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(-20.dp))
 
                 // B. KARTU DETAIL 1 SAHAM AKTIF
                 Card(
@@ -236,53 +236,48 @@ fun Greeting(
                         .fillMaxWidth()
                         .clickable { onPilihSaham(sahamAktif.kode) }
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = "${sahamAktif.kode} - ${sahamAktif.namaPerusahaan}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = warnaHijauSaham
-                        )
+                    Column(modifier = Modifier.padding(0.dp)) {
 
-                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Spacer(modifier = Modifier.height(0.dp))
 
                         // Tabel 3 Kolom: Price | Target | Hit
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = "Price",
+                                text = "   Price",
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Gray,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "Target",
+                                text = "   Target",
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Gray,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "Hit",
+                                text = "   Hit",
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Gray,
                                 modifier = Modifier.weight(1.2f)
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = viewModel.formatRupiah(hargaLive),
+                                text =     viewModel.formatRupiah(hargaLive),
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = viewModel.formatRupiah(targetJual),
                                 fontWeight = FontWeight.Bold,
-                                color = warnaHijauSaham,
+                                color = Color.Green,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
@@ -294,7 +289,7 @@ fun Greeting(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
 
                         // Ubah Target Manual + Set
                         Row(
@@ -308,12 +303,12 @@ fun Greeting(
                                         teksTargetManual = teksBaru
                                     }
                                 },
-                                label = { Text("Ubah Target Manual") },
+                                label = { Text("") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(-5.dp))
                             Button(
                                 onClick = {
                                     val angkaManual = teksTargetManual.toIntOrNull()
@@ -326,7 +321,7 @@ fun Greeting(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(0.dp))
 
                         // Tombol - TICK | + TICK
                         Row(modifier = Modifier.fillMaxWidth()) {
