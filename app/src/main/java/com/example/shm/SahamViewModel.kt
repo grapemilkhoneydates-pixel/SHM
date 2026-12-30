@@ -145,6 +145,18 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun aturLotManual(kodeSaham: String, lotBaru: Int) {
+        val lotValid = lotBaru.coerceAtLeast(0)
+        if (lotValid > 0) {
+            keranjangLot[kodeSaham] = lotValid
+            prefs.edit().putInt(kodeSaham, lotValid).apply()
+        } else {
+            keranjangLot.remove(kodeSaham)
+            prefs.edit().remove(kodeSaham).apply()
+        }
+    }
+
+
     fun resetSemua() {
         keranjangLot.clear()
         val editor = prefs.edit()

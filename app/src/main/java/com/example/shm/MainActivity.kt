@@ -213,6 +213,11 @@ fun Greeting(
                     mutableStateOf(targetJual.toString())
                 }
 
+                var teksLotManual by remember(sahamAktif.kode, jumlahLot) {
+                    mutableStateOf(jumlahLot.toString())
+                }
+
+
                 // A. PANEL CHART CANDLESTICK UNTUK 1 SAHAM AKTIF
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(0.dp)) {
@@ -251,85 +256,93 @@ fun Greeting(
 
                         Spacer(modifier = Modifier.height(0.dp))
 
-                        // Tabel 3 Kolom: Price | Target | Hit
+                        // JUDUL 3 KOLOM: PRICE | TARGET (INPUT + SET) | HIT
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                text = "   Price",
+                                text = "Price",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Gray,
+                                modifier = Modifier.weight(0.9f)
+                            )
+                            Text(
+                                text = "Target (Rp)",
+                                fontWeight = FontWeight.Bold,
+                                color = Color.Gray,
+                                modifier = Modifier.weight(1.7f)
+                            )
+                            Text(
+                                text = "Hit",
                                 fontWeight = FontWeight.Bold,
                                 color = Color.Gray,
                                 modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "   Target",
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Gray,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "   Hit",
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Gray,
-                                modifier = Modifier.weight(1.2f)
                             )
                         }
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+                        // ISI 3 KOLOM: HARGA LIVE | KOTAK TARGET + SET | STATUS HIT
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            // Kolom 1: Price (Harga Live)
                             Text(
-                                text =     viewModel.formatRupiah(hargaLive),
+                                text = viewModel.formatRupiah(hargaLive),
                                 fontWeight = FontWeight.Bold,
-                                modifier = Modifier.weight(1f)
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(0.9f)
                             )
-                            Text(
-                                text = viewModel.formatRupiah(targetJual),
-                                fontWeight = FontWeight.Bold,
-                                color = Color.Green,
-                                modifier = Modifier.weight(1f)
-                            )
+
+                            // Kolom 2: Kotak Ubah Target Menyatu + Tombol Set
+                            Row(
+                                modifier = Modifier.weight(1.7f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = teksTargetManual,
+                                    onValueChange = { teksBaru ->
+                                        if (teksBaru.all { it.isDigit() }) {
+                                            teksTargetManual = teksBaru
+                                        }
+                                    },
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        color = warnaHijauSaham
+                                    ),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        val angkaManual = teksTargetManual.toIntOrNull()
+                                        if (angkaManual != null && angkaManual > 0) {
+                                            viewModel.aturTargetJual(sahamAktif.kode, angkaManual)
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Set",
+                                        fontWeight = FontWeight.Bold,
+                                        color = warnaHijauSaham
+                                    )
+                                }
+                            }
+
+                            // Kolom 3: Hit (Status Hari)
                             Text(
                                 text = statusHit,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (sudahHit) warnaHijauSaham else Color.Gray,
-                                modifier = Modifier.weight(1.2f)
+                                color = if (sudahHit) Color.Green else Color.Gray,
+                                modifier = Modifier.weight(1f)
                             )
                         }
 
                         Spacer(modifier = Modifier.height(-10.dp))
-
-                        // Ubah Target Manual + Set
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedTextField(
-                                value = teksTargetManual,
-                                onValueChange = { teksBaru ->
-                                    if (teksBaru.all { it.isDigit() }) {
-                                        teksTargetManual = teksBaru
-                                    }
-                                },
-                                label = { Text("") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(-5.dp))
-                            Button(
-                                onClick = {
-                                    val angkaManual = teksTargetManual.toIntOrNull()
-                                    if (angkaManual != null && angkaManual > 0) {
-                                        viewModel.aturTargetJual(sahamAktif.kode, angkaManual)
-                                    }
-                                }
-                            ) {
-                                Text("Set")
-                            }
-                        }
 
                         Spacer(modifier = Modifier.height(-10.dp))
 
@@ -383,33 +396,82 @@ fun Greeting(
                         )
 
                         // Potensi Untung/Rugi di Target
-                        if (jumlahLot > 0) {
-                            val nilaiTargetTotal = jumlahLot * targetJual * 100
-                            val potensiTarget = nilaiTargetTotal - totalBeli
-                            val persenTarget = if (totalBeli > 0) {
-                                (potensiTarget.toDouble() / totalBeli.toDouble()) * 100.0
-                            } else {
-                                0.0
-                            }
-                            val warnaTarget = if (potensiTarget >= 0) warnaHijauSaham else warnaMerahSaham
-                            val tandaPlus = if (potensiTarget > 0) "+" else ""
-                            val teksPersen = String.format(Locale.US, "%.2f", persenTarget)
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
 
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
-
-                            Text(
-                                text = "Potensi Untung/Rugi di Target",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(1.dp))
-                            Text(
-                                text = "$tandaPlus${viewModel.formatRupiah(potensiTarget)} ($tandaPlus$teksPersen%)",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = warnaTarget
-                            )
+                        val nilaiTargetTotal = jumlahLot * targetJual * 100
+                        val potensiTarget = nilaiTargetTotal - totalBeli
+                        val persenTarget = if (totalBeli > 0) {
+                            (potensiTarget.toDouble() / totalBeli.toDouble()) * 100.0
+                        } else {
+                            0.0
                         }
+                        val warnaTarget = if (potensiTarget >= 0) warnaHijauSaham else warnaMerahSaham
+                        val tandaPlus = if (potensiTarget > 0) "+" else ""
+                        val teksPersen = String.format(Locale.US, "%.2f", persenTarget)
+
+                        Text(
+                            text = "Potensi Untung/Rugi di Target",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(0.dp))
+
+                        // SATU BARIS ROW: HASIL POTENSI (KIRI) + KOTAK INPUT LOT MANUAL (KANAN)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            // Kiri: Nominal Rupiah & Persentase
+                            Column(modifier = Modifier.weight(1.2f)) {
+                                Text(
+                                    text = "$tandaPlus${viewModel.formatRupiah(potensiTarget)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = warnaTarget
+                                )
+                                Text(
+                                    text = "($tandaPlus$teksPersen%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = warnaTarget
+                                )
+                            }
+
+                            // Kanan: Kotak Ketik Lot Manual + Tombol Set
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = teksLotManual,
+                                    onValueChange = { teksBaru ->
+                                        if (teksBaru.all { it.isDigit() }) {
+                                            teksLotManual = teksBaru
+                                        }
+                                    },
+                                    label = { Text("Lot") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                IconButton(
+                                    onClick = {
+                                        val angkaLot = teksLotManual.toIntOrNull() ?: 0
+                                        viewModel.aturLotManual(sahamAktif.kode, angkaLot)
+                                    }
+                                ) {
+                                    Text(
+                                        text = "Set",
+                                        fontWeight = FontWeight.Bold,
+                                        color = warnaHijauSaham
+                                    )
+                                }
+                            }
+                        }
+
 
                         // Prediksi Tren Sesi Berikutnya
                         HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
@@ -579,6 +641,14 @@ fun TradingViewChart(
 
     val hargaTertinggiData = candles.maxOf { it.high }
     val hargaTerendahData = candles.minOf { it.low }
+
+    val candleHariIni = candles.last()
+    val highToday = candleHariIni.high.toInt()
+    val lowToday = candleHariIni.low.toInt()
+
+    //Hitung Nilai harga MA5 terbaru
+    val ma5Terbaru = candles.takeLast(5).map { it.close }.average().toInt()
+
     val hargaMax = if (targetJual > 0) maxOf(hargaTertinggiData, targetJual) else hargaTertinggiData
     val hargaMin = if (targetJual > 0) minOf(hargaTerendahData, targetJual) else hargaTerendahData
     val rentang = (hargaMax - hargaMin).coerceAtLeast(1.0)
@@ -601,21 +671,21 @@ fun TradingViewChart(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "High: ${viewModel.formatRupiah(hargaTertinggiData.toInt())}",
+                text = "High Today: ${viewModel.formatRupiah(highToday)}",
                 color = warnaHijauCandle,
                 style = MaterialTheme.typography.labelSmall
             )
             Text(
-                text = "MA5 (Kuning) • Target (Biru)",
-                color = Color.LightGray,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Text(
-                text = "Low: ${viewModel.formatRupiah(hargaTerendahData.toInt())}",
+                text = "Low Today: ${viewModel.formatRupiah(lowToday)}",
                 color = warnaMerahCandle,
                 style = MaterialTheme.typography.labelSmall
             )
         }
+        Text(
+            text = "MA5 (Kuning): ${viewModel.formatRupiah(ma5Terbaru)}  •  Target (Biru): ${viewModel.formatRupiah(targetJual.toInt())}",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.labelSmall
+        )
 
         Spacer(modifier = Modifier.height(6.dp))
 
