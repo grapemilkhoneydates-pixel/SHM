@@ -127,15 +127,37 @@ fun Greeting(
             .padding(0.dp)
     ) {
         // 1. HEADER JUDUL + TOMBOL + SAHAM
+        // BARIS ATAS TERPADU: JUDUL RINGKAS + SEARCH MINI + TOMBOL + SAHAM
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "IDX LQ45",
-                style = MaterialTheme.typography.titleSmall,
+                text = "IDX",
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
+            )
+
+            OutlinedTextField(
+                value = viewModel.kataKunci,
+                onValueChange = { teksBaru -> viewModel.ubahKataKunci(teksBaru) },
+                placeholder = {
+                    Text(
+                        text = "Cari emiten...",
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = "Ikon Cari"
+                    )
+                },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+                singleLine = true
             )
 
             Button(
@@ -146,27 +168,15 @@ fun Greeting(
                     imageVector = Icons.Default.Add,
                     contentDescription = "Tambah Saham"
                 )
-                Spacer(modifier = Modifier.width(-10.dp))
+                Spacer(modifier = Modifier.width(2.dp))
                 Text(text = "Saham")
             }
-        }
+        }//Row1
 
         Spacer(modifier = Modifier.height(-10.dp))
 
         // 2. KOTAK PENCARIAN EMITEN
-        OutlinedTextField(
-            value = viewModel.kataKunci,
-            onValueChange = { teksBaru -> viewModel.ubahKataKunci(teksBaru) },
-            label = { Text("Search ...") },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Ikon Cari"
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
+
 
         Spacer(modifier = Modifier.height(-10.dp))
 
@@ -289,7 +299,7 @@ fun Greeting(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(-10.dp))
 
                         // Ubah Target Manual + Set
                         Row(
@@ -321,7 +331,7 @@ fun Greeting(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(0.dp))
+                        Spacer(modifier = Modifier.height(-10.dp))
 
                         // Tombol - TICK | + TICK
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -332,7 +342,7 @@ fun Greeting(
                             ) {
                                 Text(text = "- TICK (Rp $nilaiTick)")
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(0.dp))
                             Button(
                                 onClick = { viewModel.ubahTargetSesuaiTick(sahamAktif.kode, naik = true) },
                                 colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
@@ -342,7 +352,7 @@ fun Greeting(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(0.dp))
 
                         // Tombol - Lot | + Lot
                         Row(modifier = Modifier.fillMaxWidth()) {
@@ -363,7 +373,7 @@ fun Greeting(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(-10.dp))
 
                         // Info Lot & Subtotal
                         Text(
@@ -385,14 +395,14 @@ fun Greeting(
                             val tandaPlus = if (potensiTarget > 0) "+" else ""
                             val teksPersen = String.format(Locale.US, "%.2f", persenTarget)
 
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
 
                             Text(
                                 text = "Potensi Untung/Rugi di Target",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(1.dp))
                             Text(
                                 text = "$tandaPlus${viewModel.formatRupiah(potensiTarget)} ($tandaPlus$teksPersen%)",
                                 style = MaterialTheme.typography.titleMedium,
@@ -402,14 +412,14 @@ fun Greeting(
                         }
 
                         // Prediksi Tren Sesi Berikutnya
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
 
                         Text(
                             text = "Prediksi Tren Sesi Berikutnya",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(0.dp))
                         Text(
                             text = "Estimasi: ${viewModel.formatRupiah(hargaPrediksi)}",
                             style = MaterialTheme.typography.titleMedium,
@@ -458,14 +468,14 @@ fun Greeting(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(0.dp))
 
         // 4. KARTU RINGKASAN TOTAL PORTOFOLIO DI BAGIAN BAWAH
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
