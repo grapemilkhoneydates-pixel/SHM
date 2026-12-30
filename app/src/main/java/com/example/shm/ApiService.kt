@@ -52,9 +52,13 @@ data class YahooResult(
 
 data class YahooMeta(
     val regularMarketPrice: Double?,
+    val regularMarketOpen: Double?,
+    val regularMarketDayHigh: Double?,
+    val regularMarketDayLow: Double?,
     val longName: String?,
-    val shortName: String
+    val shortName: String?
 )
+
 
 data class YahooIndicators(
     val quote: List<YahooQuote>?
@@ -96,5 +100,37 @@ object StockRetrofitClient {
             .build()
             .create(StockApiService::class.java)
 
+    }
+}
+// 4. Cetakan JSON untuk Fitur Pencarian / Autocomplete Emiten
+data class YahooSearchResponse(
+    val quotes: List<YahooSearchQuote>?
+)
+
+data class YahooSearchQuote(
+    val symbol: String?,
+    val longname: String?,
+    val shortname: String?,
+    val exchange: String?
+)
+
+interface StockSearchApiService {
+    @GET("v1/finance/search")
+    suspend fun cariEmiten(
+        @Query("q") query: String,
+        @Query("quotesCount") quotesCount: Int = 10,
+        @Header("User-Agent") userAgent: String = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    ): YahooSearchResponse
+}
+
+object StockSearchRetrofitClient {
+    private const val BASE_URL = "https://" + "query2.finance." + "yahoo.com" + "/"
+
+    val instance: StockSearchApiService by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(StockSearchApiService::class.java)
     }
 }

@@ -145,7 +145,11 @@ fun DetailSahamScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    TradingViewChart(kodeSaham = kodeSaham)
+                    TradingViewChart(
+                        kodeSaham = kodeSaham,
+                        viewModel = viewModel
+                    )
+
                 }
             }
 

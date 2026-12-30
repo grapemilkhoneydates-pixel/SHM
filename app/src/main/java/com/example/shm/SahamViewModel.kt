@@ -53,6 +53,10 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
     val waktuKenaTargetMap = mutableStateMapOf<String, Long>()
     val riwayatHargaMap = mutableStateMapOf<String, List<Double>>()
     val candleMap = mutableStateMapOf<String, List<CandleData>>()
+    val saranEmitenOnline = mutableStateListOf<Saham>()
+    var sedangMencariEmiten by mutableStateOf(false)
+        private set
+
 
 
     var kataKunci by mutableStateOf("")
@@ -107,10 +111,19 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
 
     // 5. Data tersaring & total portofolio berbasis harga live
     val sahamTersaring: List<Saham>
-        get() = daftarSaham.filter { saham ->
-            saham.kode.contains(kataKunci, ignoreCase = true) ||
-                    saham.namaPerusahaan.contains(kataKunci, ignoreCase = true)
+        get() {
+            if (kataKunci.isBlank()) return daftarSaham
+
+            // Prioritaskan yang kodenya persis sama dengan kata kunci (misal: "BUMI")
+            val cocokPersis = daftarSaham.filter { it.kode.equals(kataKunci.trim(), ignoreCase = true) }
+            if (cocokPersis.isNotEmpty()) return cocokPersis
+
+            return daftarSaham.filter { saham ->
+                saham.kode.contains(kataKunci, ignoreCase = true) ||
+                        saham.namaPerusahaan.contains(kataKunci, ignoreCase = true)
+            }
         }
+
 
     val totalSemuaPortofolio: Int
         get() = daftarSaham.sumOf { saham ->
@@ -171,10 +184,18 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         val kodeBersih = kodeInput.trim().uppercase()
         val namaBersih = namaInput.trim().ifEmpty { "$kodeBersih Tbk" }
 
-        if (kodeBersih.isEmpty() || daftarSaham.any { it.kode == kodeBersih }) return
+        if (kodeBersih.isEmpty()) return
+
+        // Jika sudah ada, pindahkan ke urutan paling atas (index 0) agar langsung tampil
+        val indeksLama = daftarSaham.indexOfFirst { it.kode == kodeBersih }
+        if (indeksLama != -1) {
+            val sahamExisting = daftarSaham.removeAt(indeksLama)
+            daftarSaham.add(0, sahamExisting)
+            return
+        }
 
         val sahamBaru = Saham(kodeBersih, namaBersih, 100)
-        daftarSaham.add(sahamBaru)
+        daftarSaham.add(0, sahamBaru)
         hargaPasarAktif[kodeBersih] = 100
 
         val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
@@ -184,7 +205,6 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         perbaruiSemuaHargaLive(context)
     }
 
-    // 9. Fungsi Target Manual, Fraksi Tick IDX, & Pencatatan Hit
     fun aturTargetJual(kodeSaham: String, targetBaru: Int) {
         val hargaValid = targetBaru.coerceAtLeast(1)
         val waktuSekarang = System.currentTimeMillis()
@@ -199,6 +219,8 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             .remove("KENA_$kodeSaham")
             .apply()
     }
+
+
 
     fun ubahTargetSesuaiTick(kodeSaham: String, naik: Boolean) {
         val hargaDasar = hargaPasarAktif[kodeSaham] ?: 0
@@ -272,7 +294,7 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     val hasil = respons.chart?.result?.firstOrNull()
 
-                    val daftarClose = hasil?.indicators?.quote?.firstOrNull()?.close?.filterNotNull() ?: emptyList()
+
                     val quote = hasil?.indicators?.quote?.firstOrNull()
                     val daftarOpen = quote?.open ?: emptyList()
                     val daftarHigh = quote?.high ?: emptyList()
@@ -293,9 +315,13 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
                         candleMap[saham.kode] = listCandleBaru
                     }
 
+                    val daftarClose = hasil?.indicators?.quote?.firstOrNull()?.close?.filterNotNull() ?: emptyList()
                     val hargaDariCloseTerakhir = daftarClose.lastOrNull()?.toInt()
                     val hargaMeta = hasil?.meta?.regularMarketPrice?.toInt()
-                    val hargaLive = hargaDariCloseTerakhir ?: hargaMeta
+
+                    // Utamakan regularMarketPrice (harga sesi terbaru hari ini) terlebih dahulu
+                    val hargaLive = hargaMeta ?: hargaDariCloseTerakhir
+
 
                     val namaResmiBursa = hasil?.meta?.longName ?: hasil?.meta?.shortName
                     if (!namaResmiBursa.isNullOrBlank() && saham.namaPerusahaan != namaResmiBursa) {
@@ -309,6 +335,32 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
                             prefs.edit().putStringSet("CUSTOM_SAHAM_SET", setLama).apply()
                         }
                     }
+
+                    // Tambahkan batang candle sesi hari ini dari meta jika belum masuk ke daftar harian
+                    val meta = hasil?.meta
+                    val hargaLiveSekarang = meta?.regularMarketPrice
+                    if (hargaLiveSekarang != null && hargaLiveSekarang > 0) {
+                        val candleTerakhir = listCandleBaru.lastOrNull()
+                        val openHariIni = meta.regularMarketOpen ?: (candleTerakhir?.close ?: hargaLiveSekarang)
+                        val highHariIni = maxOf(meta.regularMarketDayHigh ?: hargaLiveSekarang, openHariIni, hargaLiveSekarang)
+                        val lowHariIni = minOf(meta.regularMarketDayLow ?: hargaLiveSekarang, openHariIni, hargaLiveSekarang)
+
+                        if (candleTerakhir == null || candleTerakhir.close != hargaLiveSekarang) {
+                            listCandleBaru.add(
+                                CandleData(
+                                    open = openHariIni,
+                                    high = highHariIni,
+                                    low = lowHariIni,
+                                    close = hargaLiveSekarang
+                                )
+                            )
+                        }
+                    }
+
+                    if (listCandleBaru.isNotEmpty()) {
+                        candleMap[saham.kode] = listCandleBaru
+                    }
+
 
                     if (hargaLive != null && hargaLive > 0) {
                         hargaPasarAktif[saham.kode] = hargaLive
@@ -325,4 +377,40 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             sedangMemuatHarga = false
         }
     }
+
+    fun cariKandidatEmiten(kataKunciInput: String) {
+        val kueri = kataKunciInput.trim()
+        if (kueri.length < 2) {
+            saranEmitenOnline.clear()
+            return
+        }
+
+        viewModelScope.launch {
+            sedangMencariEmiten = true
+            try {
+                val respons = StockSearchRetrofitClient.instance.cariEmiten(query = kueri)
+                val hasilJk = respons.quotes
+                    ?.filter { it.symbol?.endsWith(".JK", ignoreCase = true) == true }
+                    ?.mapNotNull { item ->
+                        val kodeBersih = item.symbol?.removeSuffix(".JK")?.uppercase() ?: return@mapNotNull null
+                        val namaResmi = item.longname ?: item.shortname ?: "$kodeBersih Tbk"
+                        Saham(kodeBersih, namaResmi, 100)
+                    } ?: emptyList()
+
+                saranEmitenOnline.clear()
+                saranEmitenOnline.addAll(hasilJk)
+            } catch (e: Exception) {
+                // Jika offline, cari dari daftar lokal yang sudah ada
+                saranEmitenOnline.clear()
+                saranEmitenOnline.addAll(
+                    daftarSaham.filter {
+                        it.kode.contains(kueri, ignoreCase = true) ||
+                                it.namaPerusahaan.contains(kueri, ignoreCase = true)
+                    }
+                )
+            }
+            sedangMencariEmiten = false
+        }
+    }
+
 }

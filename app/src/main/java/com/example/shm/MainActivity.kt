@@ -239,7 +239,11 @@ fun Greeting(
                             }
                         }
 
-                        TradingViewChart(kodeSaham = sahamAktif.kode)
+                        TradingViewChart(
+                            kodeSaham = sahamAktif.kode,
+                            viewModel = viewModel
+                        )
+
                     }
                 }
 
@@ -305,11 +309,16 @@ fun Greeting(
                                     onValueChange = { teksBaru ->
                                         if (teksBaru.all { it.isDigit() }) {
                                             teksTargetManual = teksBaru
+                                            val angkaOtomatis = teksBaru.toIntOrNull()
+                                            if (angkaOtomatis != null && angkaOtomatis > 0) {
+                                                viewModel.aturTargetJual(sahamAktif.kode, angkaOtomatis)
+                                            }
                                         }
                                     },
+
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = warnaHijauSaham
+                                        color = Color.Green
                                     ),
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -327,7 +336,7 @@ fun Greeting(
                                     Text(
                                         text = "Set",
                                         fontWeight = FontWeight.Bold,
-                                        color = warnaHijauSaham
+                                        color = Color.Green
                                     )
                                 }
                             }
@@ -405,7 +414,7 @@ fun Greeting(
                         } else {
                             0.0
                         }
-                        val warnaTarget = if (potensiTarget >= 0) warnaHijauSaham else warnaMerahSaham
+                        val warnaTarget = if (potensiTarget >= 0) Color.Green else warnaMerahSaham
                         val tandaPlus = if (potensiTarget > 0) "+" else ""
                         val teksPersen = String.format(Locale.US, "%.2f", persenTarget)
 
@@ -428,13 +437,13 @@ fun Greeting(
                                     text = "$tandaPlus${viewModel.formatRupiah(potensiTarget)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = warnaTarget
+                                    color = Color.Green
                                 )
                                 Text(
                                     text = "($tandaPlus$teksPersen%)",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = warnaTarget
+                                    color = Color.Green
                                 )
                             }
 
@@ -619,7 +628,8 @@ fun TradingViewChart(
     viewModel: SahamViewModel = viewModel()
 ) {
     val candles = viewModel.candleMap[kodeSaham] ?: emptyList()
-    val targetJual = (viewModel.targetJualMap[kodeSaham] ?: 0).toDouble()
+    val hargaTerbaru = viewModel.hargaPasarAktif[kodeSaham] ?: (candles.lastOrNull()?.close?.toInt() ?: 0)
+    val targetJual = (viewModel.targetJualMap[kodeSaham] ?: hargaTerbaru).toDouble()
 
     if (candles.isEmpty()) {
         Column(
@@ -641,17 +651,14 @@ fun TradingViewChart(
 
     val hargaTertinggiData = candles.maxOf { it.high }
     val hargaTerendahData = candles.minOf { it.low }
+    val hargaMax = if (targetJual > 0) maxOf(hargaTertinggiData, targetJual) else hargaTertinggiData
+    val hargaMin = if (targetJual > 0) minOf(hargaTerendahData, targetJual) else hargaTerendahData
+    val rentang = (hargaMax - hargaMin).coerceAtLeast(1.0)
 
     val candleHariIni = candles.last()
     val highToday = candleHariIni.high.toInt()
     val lowToday = candleHariIni.low.toInt()
-
-    //Hitung Nilai harga MA5 terbaru
     val ma5Terbaru = candles.takeLast(5).map { it.close }.average().toInt()
-
-    val hargaMax = if (targetJual > 0) maxOf(hargaTertinggiData, targetJual) else hargaTertinggiData
-    val hargaMin = if (targetJual > 0) minOf(hargaTerendahData, targetJual) else hargaTerendahData
-    val rentang = (hargaMax - hargaMin).coerceAtLeast(1.0)
 
     val warnaBg = Color(0xFF131722)
     val warnaHijauCandle = Color(0xFF26A69A)
@@ -665,29 +672,37 @@ fun TradingViewChart(
             .background(warnaBg)
             .padding(8.dp)
     ) {
-        // Keterangan Harga Tertinggi, Terendah & Legenda
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "High Today: ${viewModel.formatRupiah(highToday)}",
+                text = "Price: ${viewModel.formatRupiah(hargaTerbaru)}",
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Text(
+                text = "High: ${viewModel.formatRupiah(highToday)}",
                 color = warnaHijauCandle,
                 style = MaterialTheme.typography.labelSmall
             )
             Text(
-                text = "Low Today: ${viewModel.formatRupiah(lowToday)}",
+                text = "Low: ${viewModel.formatRupiah(lowToday)}",
                 color = warnaMerahCandle,
                 style = MaterialTheme.typography.labelSmall
             )
         }
+
         Text(
-            text = "MA5 (Kuning): ${viewModel.formatRupiah(ma5Terbaru)}  •  Target (Biru): ${viewModel.formatRupiah(targetJual.toInt())}",
+            text = "MA5 (Kuning): ${viewModel.formatRupiah(ma5Terbaru)}  |  Target (Biru): ${viewModel.formatRupiah(targetJual.toInt())}",
             color = Color.LightGray,
             style = MaterialTheme.typography.labelSmall
         )
 
         Spacer(modifier = Modifier.height(6.dp))
+
+
 
         Canvas(
             modifier = Modifier
@@ -696,8 +711,11 @@ fun TradingViewChart(
         ) {
             val lebar = size.width
             val tinggi = size.height
-            val slotLebar = lebar / candles.size
-            val lebarBody = (slotLebar * 0.6f).coerceAtLeast(4f)
+            // Sisakan 15% ruang kosong di kanan agar candle terbaru tidak mepet tepi layar
+            val lebarAreaCandle = lebar * 0.85f
+            val slotLebar = lebarAreaCandle / candles.size
+            val lebarBody = (slotLebar * 0.65f).coerceAtLeast(4f)
+
 
             fun keY(harga: Double): Float {
                 val rasio = ((harga - hargaMin) / rentang).toFloat()
