@@ -627,7 +627,9 @@ fun TradingViewChart(
     modifier: Modifier = Modifier,
     viewModel: SahamViewModel = viewModel()
 ) {
-    val candles = viewModel.candleMap[kodeSaham] ?: emptyList()
+    val semuaCandles = viewModel.candleMap[kodeSaham] ?: emptyList()
+    // Ambil 30 batang terakhir agar proporsi candle dan indikator tetap tajam dan jelas
+    val candles = semuaCandles.takeLast(30)
     val hargaTerbaru = viewModel.hargaPasarAktif[kodeSaham] ?: (candles.lastOrNull()?.close?.toInt() ?: 0)
     val targetJual = (viewModel.targetJualMap[kodeSaham] ?: hargaTerbaru).toDouble()
 
@@ -641,13 +643,26 @@ fun TradingViewChart(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Memuat grafik candlestick $kodeSaham...",
+                text = "Memuat grafik candlestick & indikator $kodeSaham...",
                 color = Color.LightGray,
                 style = MaterialTheme.typography.bodySmall
             )
         }
         return
     }
+
+    // Hitung indikator RSI dan MACD dari seluruh riwayat yang tersedia lalu ambil 30 titik terakhir
+
+    val semuaClose = semuaCandles.map { it.close }
+    val semuaRsi = SahamHelper.hitungDaftarRsi(semuaClose)
+    val daftarRsi = semuaRsi.takeLast(candles.size)
+    val daftarMacd = SahamHelper.hitungDaftarMacd(semuaClose).takeLast(candles.size)
+    val daftarStochRsi = SahamHelper.hitungDaftarStochRsi(semuaRsi).takeLast(candles.size)
+
+    val rsiTerbaru = daftarRsi.lastOrNull() ?: 50.0
+    val macdTerbaru = daftarMacd.lastOrNull()
+    val stochTerbaru = daftarStochRsi.lastOrNull()
+
 
     val hargaTertinggiData = candles.maxOf { it.high }
     val hargaTerendahData = candles.minOf { it.low }
@@ -665,6 +680,9 @@ fun TradingViewChart(
     val warnaMerahCandle = Color(0xFFEF5350)
     val warnaGarisMA = Color(0xFFFFB300)
     val warnaGarisTarget = Color(0xFF42A5F5)
+    val warnaGarisRsi = Color(0xFFBA68C8)
+    val warnaMacdLine = Color(0xFF29B6F6)
+    val warnaSignalLine = Color(0xFFFFA726)
 
     Column(
         modifier = modifier
@@ -672,6 +690,7 @@ fun TradingViewChart(
             .background(warnaBg)
             .padding(8.dp)
     ) {
+        // HEADER PANEL 1: PRICE, HIGH, LOW, MA5, TARGET
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -702,27 +721,23 @@ fun TradingViewChart(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-
-
+        // CANVAS 1: CANDLESTICK + MA5 + TARGET
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(220.dp)
+                .height(175.dp)
         ) {
             val lebar = size.width
             val tinggi = size.height
-            // Sisakan 15% ruang kosong di kanan agar candle terbaru tidak mepet tepi layar
             val lebarAreaCandle = lebar * 0.85f
             val slotLebar = lebarAreaCandle / candles.size
-            val lebarBody = (slotLebar * 0.65f).coerceAtLeast(4f)
-
+            val lebarBody = (slotLebar * 0.65f).coerceAtLeast(3f)
 
             fun keY(harga: Double): Float {
                 val rasio = ((harga - hargaMin) / rentang).toFloat()
                 return tinggi - (rasio * tinggi)
             }
 
-            // 1. Gambar garis bantu horizontal tipis (Grid)
             for (g in 1..3) {
                 val yGrid = (tinggi / 4f) * g
                 drawLine(
@@ -733,50 +748,39 @@ fun TradingViewChart(
                 )
             }
 
-            // 2. Gambar setiap batang Candlestick (Sumbu High-Low & Badan Open-Close)
             val jalurMA = Path()
             candles.forEachIndexed { idx, candle ->
                 val xTengah = (idx * slotLebar) + (slotLebar / 2f)
                 val isNaik = candle.close >= candle.open
                 val warna = if (isNaik) warnaHijauCandle else warnaMerahCandle
 
-                val yHigh = keY(candle.high)
-                val yLow = keY(candle.low)
-                val yOpen = keY(candle.open)
-                val yClose = keY(candle.close)
-
-                // Gambar garis sumbu atas-bawah (Wick)
                 drawLine(
                     color = warna,
-                    start = Offset(xTengah, yHigh),
-                    end = Offset(xTengah, yLow),
+                    start = Offset(xTengah, keY(candle.high)),
+                    end = Offset(xTengah, keY(candle.low)),
                     strokeWidth = 1.5.dp.toPx()
                 )
 
-                // Gambar kotak badan candle (Body)
-                val yAtasBody = minOf(yOpen, yClose)
-                val tinggiBody = kotlin.math.abs(yClose - yOpen).coerceAtLeast(2.dp.toPx())
+                val yAtasBody = minOf(keY(candle.open), keY(candle.close))
+                val tinggiBody = kotlin.math.abs(keY(candle.close) - keY(candle.open)).coerceAtLeast(2.dp.toPx())
                 drawRect(
                     color = warna,
                     topLeft = Offset(xTengah - (lebarBody / 2f), yAtasBody),
                     size = Size(lebarBody, tinggiBody)
                 )
 
-                // Hitung rata-rata bergerak 5 hari (MA5)
                 val mulaiMa = (idx - 4).coerceAtLeast(0)
                 val rataMa = candles.subList(mulaiMa, idx + 1).map { it.close }.average()
                 val yMa = keY(rataMa)
                 if (idx == 0) jalurMA.moveTo(xTengah, yMa) else jalurMA.lineTo(xTengah, yMa)
             }
 
-            // 3. Gambar garis Moving Average (MA5) warna kuning
             drawPath(
                 path = jalurMA,
                 color = warnaGarisMA,
                 style = Stroke(width = 2.dp.toPx())
             )
 
-            // 4. Gambar garis putus-putus Target Jual Anda warna biru
             if (targetJual > 0) {
                 val yTarget = keY(targetJual)
                 drawLine(
@@ -788,12 +792,232 @@ fun TradingViewChart(
                 )
             }
         }
-    }
-}
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    SHMTheme {
-        Greeting("Android")
+
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.15f),
+            modifier = Modifier.padding(vertical = 6.dp)
+        )
+
+        // HEADER PANEL 2: RSI (14)
+        val teksRsi = String.format(Locale.US, "%.1f", rsiTerbaru)
+        val statusRsi = when {
+            rsiTerbaru >= 70.0 -> "Overbought"
+            rsiTerbaru <= 30.0 -> "Oversold"
+            else -> "Netral"
+        }
+        Text(
+            text = "RSI (14): $teksRsi ($statusRsi)  •  Batas 30 - 70",
+            color = warnaGarisRsi,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall
+        )
+
+        // CANVAS 2: GRAFIK RSI (SKALA 0 - 100)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(65.dp)
+                .padding(top = 4.dp)
+        ) {
+            val lebar = size.width
+            val tinggi = size.height
+            val lebarArea = lebar * 0.85f
+            val slotLebar = lebarArea / daftarRsi.size
+
+            fun keYRsi(nilai: Double): Float {
+                val rasio = (nilai.coerceIn(0.0, 100.0) / 100.0).toFloat()
+                return tinggi - (rasio * tinggi)
+            }
+
+            // Garis batas Overbought (70) dan Oversold (30)
+            val y70 = keYRsi(70.0)
+            val y30 = keYRsi(30.0)
+            drawLine(
+                color = warnaMerahCandle.copy(alpha = 0.4f),
+                start = Offset(0f, y70),
+                end = Offset(lebar, y70),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+            drawLine(
+                color = warnaHijauCandle.copy(alpha = 0.4f),
+                start = Offset(0f, y30),
+                end = Offset(lebar, y30),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+
+            // Kurva RSI
+            val jalurRsi = Path()
+            daftarRsi.forEachIndexed { idx, nilaiRsi ->
+                val x = (idx * slotLebar) + (slotLebar / 2f)
+                val y = keYRsi(nilaiRsi)
+                if (idx == 0) jalurRsi.moveTo(x, y) else jalurRsi.lineTo(x, y)
+            }
+            drawPath(
+                path = jalurRsi,
+                color = warnaGarisRsi,
+                style = Stroke(width = 1.8.dp.toPx())
+            )
+        }
+
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.15f),
+            modifier = Modifier.padding(vertical = 6.dp)
+        )
+
+        // HEADER PANEL 3: MACD (12, 26, 9)
+        val teksMacd = String.format(Locale.US, "%.2f", macdTerbaru?.macd ?: 0.0)
+        val teksSignal = String.format(Locale.US, "%.2f", macdTerbaru?.signal ?: 0.0)
+        Text(
+            text = "MACD (12,26,9): $teksMacd (Biru)  |  Signal: $teksSignal (Oranye)",
+            color = Color.LightGray,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall
+        )
+
+        // CANVAS 3: GRAFIK HISTOGRAM + GARIS MACD & SIGNAL
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(75.dp)
+                .padding(top = 4.dp)
+        ) {
+            if (daftarMacd.isEmpty()) return@Canvas
+            val lebar = size.width
+            val tinggi = size.height
+            val lebarArea = lebar * 0.85f
+            val slotLebar = lebarArea / daftarMacd.size
+            val lebarBar = (slotLebar * 0.55f).coerceAtLeast(2f)
+
+            val semuaNilai = daftarMacd.flatMap { listOf(it.macd, it.signal, it.histogram) }
+            val batasMaks = semuaNilai.maxOf { kotlin.math.abs(it) }.coerceAtLeast(0.1)
+            val yNol = tinggi / 2f
+
+            fun keYMacd(nilai: Double): Float {
+                val rasio = (nilai / batasMaks).toFloat()
+                return yNol - (rasio * (tinggi / 2f))
+            }
+
+            // Garis tengah 0
+            drawLine(
+                color = Color.White.copy(alpha = 0.15f),
+                start = Offset(0f, yNol),
+                end = Offset(lebar, yNol),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            val jalurMacd = Path()
+            val jalurSignal = Path()
+
+            daftarMacd.forEachIndexed { idx, titik ->
+                val x = (idx * slotLebar) + (slotLebar / 2f)
+                val yHist = keYMacd(titik.histogram)
+                val warnaHist = if (titik.histogram >= 0) warnaHijauCandle.copy(alpha = 0.7f) else warnaMerahCandle.copy(alpha = 0.7f)
+
+                val atasBar = minOf(yNol, yHist)
+                val tinggiBar = kotlin.math.abs(yHist - yNol).coerceAtLeast(1.dp.toPx())
+                drawRect(
+                    color = warnaHist,
+                    topLeft = Offset(x - (lebarBar / 2f), atasBar),
+                    size = Size(lebarBar, tinggiBar)
+                )
+
+                val yM = keYMacd(titik.macd)
+                val yS = keYMacd(titik.signal)
+                if (idx == 0) {
+                    jalurMacd.moveTo(x, yM)
+                    jalurSignal.moveTo(x, yS)
+                } else {
+                    jalurMacd.lineTo(x, yM)
+                    jalurSignal.lineTo(x, yS)
+                }
+            }
+
+            val semuaRsi = SahamHelper.hitungDaftarRsi(semuaClose)
+            val daftarRsi = semuaRsi.takeLast(candles.size)
+            val daftarMacd = SahamHelper.hitungDaftarMacd(semuaClose).takeLast(candles.size)
+            val daftarStochRsi = SahamHelper.hitungDaftarStochRsi(semuaRsi).takeLast(candles.size)
+
+            val rsiTerbaru = daftarRsi.lastOrNull() ?: 50.0
+            val macdTerbaru = daftarMacd.lastOrNull()
+            val stochTerbaru = daftarStochRsi.lastOrNull()
+
+
+            drawPath(path = jalurMacd, color = warnaMacdLine, style = Stroke(width = 1.6.dp.toPx()))
+            drawPath(path = jalurSignal, color = warnaSignalLine, style = Stroke(width = 1.6.dp.toPx()))
+        }
+
+        HorizontalDivider(
+            color = Color.White.copy(alpha = 0.15f),
+            modifier = Modifier.padding(vertical = 6.dp)
+        )
+
+        // HEADER PANEL 4: STOCHASTIC RSI (14, 14, 3, 3)
+        val teksK = String.format(Locale.US, "%.1f", stochTerbaru?.k ?: 50.0)
+        val teksD = String.format(Locale.US, "%.1f", stochTerbaru?.d ?: 50.0)
+        Text(
+            text = "Stoch RSI: %K $teksK (Biru)  |  %D $teksD (Oranye)  •  20 - 80",
+            color = Color.LightGray,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelSmall
+        )
+
+        // CANVAS 4: KURVA %K DAN %D STOCHASTIC RSI (SKALA 0 - 100)
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(65.dp)
+                .padding(top = 4.dp)
+        ) {
+            if (daftarStochRsi.isEmpty()) return@Canvas
+            val lebar = size.width
+            val tinggi = size.height
+            val lebarArea = lebar * 0.85f
+            val slotLebar = lebarArea / daftarStochRsi.size
+
+            fun keYStoch(nilai: Double): Float {
+                val rasio = (nilai.coerceIn(0.0, 100.0) / 100.0).toFloat()
+                return tinggi - (rasio * tinggi)
+            }
+
+            // Garis batas Overbought (80) dan Oversold (20)
+            val y80 = keYStoch(80.0)
+            val y20 = keYStoch(20.0)
+            drawLine(
+                color = warnaMerahCandle.copy(alpha = 0.4f),
+                start = Offset(0f, y80),
+                end = Offset(lebar, y80),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+            drawLine(
+                color = warnaHijauCandle.copy(alpha = 0.4f),
+                start = Offset(0f, y20),
+                end = Offset(lebar, y20),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+            )
+
+            val jalurK = Path()
+            val jalurD = Path()
+            daftarStochRsi.forEachIndexed { idx, titik ->
+                val x = (idx * slotLebar) + (slotLebar / 2f)
+                val yK = keYStoch(titik.k)
+                val yD = keYStoch(titik.d)
+                if (idx == 0) {
+                    jalurK.moveTo(x, yK)
+                    jalurD.moveTo(x, yD)
+                } else {
+                    jalurK.lineTo(x, yK)
+                    jalurD.lineTo(x, yD)
+                }
+            }
+
+            drawPath(path = jalurK, color = warnaMacdLine, style = Stroke(width = 1.6.dp.toPx()))
+            drawPath(path = jalurD, color = warnaSignalLine, style = Stroke(width = 1.6.dp.toPx()))
+        }
+
+
     }
 }

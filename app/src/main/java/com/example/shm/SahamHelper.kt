@@ -79,4 +79,113 @@ object SahamHelper {
         val jumlahTick = selisihDariSekarang / tick
         return (hargaSekarang + (jumlahTick * tick)).coerceAtLeast(50)
     }
+
+    // Data hasil perhitungan MACD per hari
+    data class MacdTitik(
+        val macd: Double,
+        val signal: Double,
+        val histogram: Double
+    )
+
+    // 4. Menghitung daftar nilai RSI (periode default 14) dari daftar harga penutupan
+    fun hitungDaftarRsi(daftarClose: List<Double>, periode: Int = 14): List<Double> {
+        if (daftarClose.isEmpty()) return emptyList()
+        val hasilRsi = MutableList(daftarClose.size) { 50.0 }
+        if (daftarClose.size <= 1) return hasilRsi
+
+        val periodeEfektif = minOf(periode, daftarClose.size - 1)
+        var rataGain = 0.0
+        var rataLoss = 0.0
+
+        for (i in 1..periodeEfektif) {
+            val selisih = daftarClose[i] - daftarClose[i - 1]
+            if (selisih >= 0) rataGain += selisih else rataLoss -= selisih
+        }
+        rataGain /= periodeEfektif
+        rataLoss /= periodeEfektif
+
+        for (i in periodeEfektif until daftarClose.size) {
+            if (i > periodeEfektif) {
+                val selisih = daftarClose[i] - daftarClose[i - 1]
+                val gain = if (selisih > 0) selisih else 0.0
+                val loss = if (selisih < 0) -selisih else 0.0
+                rataGain = ((rataGain * (periodeEfektif - 1)) + gain) / periodeEfektif
+                rataLoss = ((rataLoss * (periodeEfektif - 1)) + loss) / periodeEfektif
+            }
+            val rs = if (rataLoss == 0.0) 100.0 else rataGain / rataLoss
+            hasilRsi[i] = 100.0 - (100.0 / (1.0 + rs))
+        }
+        return hasilRsi
+    }
+
+    // Fungsi bantu Exponential Moving Average (EMA) untuk MACD
+    private fun hitungEma(data: List<Double>, periode: Int): List<Double> {
+        if (data.isEmpty()) return emptyList()
+        val k = 2.0 / (periode + 1)
+        val hasil = mutableListOf(data[0])
+        for (i in 1 until data.size) {
+            val emaBaru = (data[i] * k) + (hasil[i - 1] * (1.0 - k))
+            hasil.add(emaBaru)
+        }
+        return hasil
+    }
+
+    // 5. Menghitung daftar MACD (12, 26, 9) dari daftar harga penutupan
+    fun hitungDaftarMacd(daftarClose: List<Double>): List<MacdTitik> {
+        if (daftarClose.isEmpty()) return emptyList()
+        val ema12 = hitungEma(daftarClose, 12)
+        val ema26 = hitungEma(daftarClose, 26)
+        val garisMacd = ema12.indices.map { i -> ema12[i] - ema26[i] }
+        val garisSignal = hitungEma(garisMacd, 9)
+
+        return garisMacd.indices.map { i ->
+            val m = garisMacd[i]
+            val s = garisSignal[i]
+            MacdTitik(macd = m, signal = s, histogram = m - s)
+        }
+    }
+
+    // Data hasil perhitungan Stochastic RSI per hari
+    data class StochRsiTitik(
+        val k: Double,
+        val d: Double
+    )
+
+    // 6. Menghitung Stochastic RSI (14, 14, 3, 3) dari daftar RSI
+    fun hitungDaftarStochRsi(
+        daftarRsi: List<Double>,
+        periodeStoch: Int = 14,
+        smoothK: Int = 3,
+        smoothD: Int = 3
+    ): List<StochRsiTitik> {
+        if (daftarRsi.isEmpty()) return emptyList()
+
+        // Hitung nilai mentah Stochastic dari RSI
+        val rawStoch = daftarRsi.indices.map { i ->
+            val awal = (i - periodeStoch + 1).coerceAtLeast(0)
+            val irisan = daftarRsi.subList(awal, i + 1)
+            val minRsi = irisan.minOrNull() ?: daftarRsi[i]
+            val maxRsi = irisan.maxOrNull() ?: daftarRsi[i]
+            val rentang = maxRsi - minRsi
+            if (rentang == 0.0) 50.0 else ((daftarRsi[i] - minRsi) / rentang) * 100.0
+        }
+
+        // Haluskan garis %K (SMA 3)
+        val garisK = rawStoch.indices.map { i ->
+            val awal = (i - smoothK + 1).coerceAtLeast(0)
+            rawStoch.subList(awal, i + 1).average()
+        }
+
+        // Haluskan garis %D (SMA 3 dari %K)
+        val garisD = garisK.indices.map { i ->
+            val awal = (i - smoothD + 1).coerceAtLeast(0)
+            garisK.subList(awal, i + 1).average()
+        }
+
+        return garisK.indices.map { i ->
+            StochRsiTitik(k = garisK[i], d = garisD[i])
+        }
+    }
+
+
 }
