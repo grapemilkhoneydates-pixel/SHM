@@ -62,6 +62,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.shm.ui.theme.SHMTheme
 import java.util.Locale
+import androidx.compose.material.icons.filled.Delete
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -117,6 +119,11 @@ fun Greeting(
     var tampilkanDialogTambah by remember { mutableStateOf(false) }
     var inputKodeBaru by remember { mutableStateOf("") }
     var inputNamaBaru by remember { mutableStateOf("") }
+
+    var tampilkanDialogOrder by remember { mutableStateOf(false) }
+    var jenisOrder by remember { mutableStateOf("BUY") }
+    var inputLotOrder by remember { mutableStateOf("1") }
+
 
     // Ambil 1 saham pertama yang cocok dengan pencarian (atau saham pertama jika pencarian kosong)
     val sahamAktif = viewModel.sahamTersaring.firstOrNull()
@@ -221,23 +228,54 @@ fun Greeting(
                 // A. PANEL CHART CANDLESTICK UNTUK 1 SAHAM AKTIF
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(0.dp)) {
+                        var tampilkanKonfirmasiHapus by remember { mutableStateOf(false) }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "   ${sahamAktif.kode}-${sahamAktif.namaPerusahaan}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                                text = "${sahamAktif.kode} - ${sahamAktif.namaPerusahaan}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = { viewModel.perbaruiSemuaHargaLive(context) }) {
+
+                            IconButton(onClick = { tampilkanKonfirmasiHapus = true }) {
                                 Icon(
-                                    imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Segarkan Harga Live"
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Hapus Emiten",
+                                    tint = warnaMerahSaham
                                 )
                             }
                         }
+
+                        if (tampilkanKonfirmasiHapus) {
+                            AlertDialog(
+                                onDismissRequest = { tampilkanKonfirmasiHapus = false },
+                                title = { Text(text = "Hapus Emiten") },
+                                text = { Text(text = "Yakin ingin menghapus ${sahamAktif.kode} dari daftar watchlist?") },
+                                confirmButton = {
+                                    Button(
+                                        onClick = {
+                                            viewModel.hapusSaham(sahamAktif.kode)
+                                            tampilkanKonfirmasiHapus = false
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
+                                    ) {
+                                        Text("Hapus")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { tampilkanKonfirmasiHapus = false }) {
+                                        Text("Batal")
+                                    }
+                                }
+                            )
+                        }
+
 
                         TradingViewChart(
                             kodeSaham = sahamAktif.kode,
@@ -541,36 +579,122 @@ fun Greeting(
 
         Spacer(modifier = Modifier.height(0.dp))
 
-        // 4. KARTU RINGKASAN TOTAL PORTOFOLIO DI BAGIAN BAWAH
-        Card(modifier = Modifier.fillMaxWidth()) {
+        // BARIS TOMBOL UTAMA BAWAH: BUY & SELL
+        if (sahamAktif != null) {
+            val hargaOrder = viewModel.hargaPasarAktif[sahamAktif.kode] ?: sahamAktif.hargaPerLembar
+            val lotDimiliki = viewModel.keranjangLot[sahamAktif.kode] ?: 0
+
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(0.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Button(
+                    onClick = {
+                        jenisOrder = "SELL"
+                        inputLotOrder = if (lotDimiliki > 0) lotDimiliki.toString() else "1"
+                        tampilkanDialogOrder = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                ) {
                     Text(
-                        text = "Total Portofolio",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                    Text(
-                        text = viewModel.formatRupiah(viewModel.totalSemuaPortofolio),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = warnaHijauSaham
+                        text = "SELL",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
 
                 Button(
-                    onClick = { viewModel.resetSemua() },
-                    colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
+                    onClick = {
+                        jenisOrder = "BUY"
+                        inputLotOrder = "1"
+                        tampilkanDialogOrder = true
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
                 ) {
-                    Text(text = "Reset")
+                    Text(
+                        text = "BUY",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
+
+
+            // DIALOG KONFIRMASI ORDER BUY / SELL
+            if (tampilkanDialogOrder) {
+                val jumlahLotInput = inputLotOrder.toIntOrNull() ?: 0
+                val nilaiTransaksi = jumlahLotInput * hargaOrder * 100
+                val warnaTombolOrder = if (jenisOrder == "BUY") warnaHijauSaham else warnaMerahSaham
+
+                AlertDialog(
+                    onDismissRequest = { tampilkanDialogOrder = false },
+                    title = {
+                        Text(
+                            text = "Order $jenisOrder: ${sahamAktif.kode}",
+                            fontWeight = FontWeight.Bold,
+                            color = warnaTombolOrder
+                        )
+                    },
+                    text = {
+                        Column {
+                            Text(text = "Harga Eksekusi: ${viewModel.formatRupiah(hargaOrder)} / lembar")
+                            Text(text = "Lot Dimiliki Saat Ini: $lotDimiliki lot")
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            OutlinedTextField(
+                                value = inputLotOrder,
+                                onValueChange = { teksBaru ->
+                                    if (teksBaru.all { it.isDigit() }) {
+                                        inputLotOrder = teksBaru
+                                    }
+                                },
+                                label = { Text("Jumlah Lot $jenisOrder") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Total Nilai: ${viewModel.formatRupiah(nilaiTransaksi)}",
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                        }
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                if (jumlahLotInput > 0) {
+                                    val lotAkhir = if (jenisOrder == "BUY") {
+                                        lotDimiliki + jumlahLotInput
+                                    } else {
+                                        (lotDimiliki - jumlahLotInput).coerceAtLeast(0)
+                                    }
+                                    viewModel.aturLotManual(sahamAktif.kode, lotAkhir)
+                                    tampilkanDialogOrder = false
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = warnaTombolOrder)
+                        ) {
+                            Text(text = "Konfirmasi $jenisOrder")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { tampilkanDialogOrder = false }) {
+                            Text("Batal")
+                        }
+                    }
+                )
+            }
         }
+
 
         // Dialog Tambah Saham Baru
         if (tampilkanDialogTambah) {

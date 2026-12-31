@@ -205,6 +205,40 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         perbaruiSemuaHargaLive(context)
     }
 
+    fun hapusSaham(kodeSaham: String) {
+        val kodeBersih = kodeSaham.trim().uppercase()
+
+        // Hapus dari daftar aktif
+        daftarSaham.removeAll { it.kode == kodeBersih }
+
+        // Bersihkan state lot, harga, target, waktu hit, dan grafik dari memori
+        keranjangLot.remove(kodeBersih)
+        hargaPasarAktif.remove(kodeBersih)
+        targetJualMap.remove(kodeBersih)
+        waktuMulaiTargetMap.remove(kodeBersih)
+        waktuKenaTargetMap.remove(kodeBersih)
+        riwayatHargaMap.remove(kodeBersih)
+        candleMap.remove(kodeBersih)
+
+        // Hapus permanen dari SharedPreferences
+        val setLama = prefs.getStringSet("CUSTOM_SAHAM_SET", emptySet())?.toMutableSet() ?: mutableSetOf()
+        setLama.removeAll { it.startsWith("$kodeBersih|") }
+
+        prefs.edit()
+            .putStringSet("CUSTOM_SAHAM_SET", setLama)
+            .remove(kodeBersih)
+            .remove("TARGET_$kodeBersih")
+            .remove("MULAI_$kodeBersih")
+            .remove("KENA_$kodeBersih")
+            .apply()
+
+        // Kosongkan kotak pencarian jika kode yang dihapus sedang dicari
+        if (kataKunci.equals(kodeBersih, ignoreCase = true)) {
+            kataKunci = ""
+        }
+    }
+
+
     fun aturTargetJual(kodeSaham: String, targetBaru: Int) {
         val hargaValid = targetBaru.coerceAtLeast(1)
         val waktuSekarang = System.currentTimeMillis()
