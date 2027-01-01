@@ -63,6 +63,9 @@ import androidx.navigation.compose.rememberNavController
 import com.example.shm.ui.theme.SHMTheme
 import java.util.Locale
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.runtime.collectAsState
+import java.text.SimpleDateFormat
+import java.util.Date
 
 
 class MainActivity : ComponentActivity() {
@@ -549,6 +552,81 @@ fun Greeting(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        // KARTU RIWAYAT ORDER DARI ROOM DATABASE (SQLITE)
+                        val daftarRiwayat by viewModel.riwayatOrderList.collectAsState()
+                        val formatterWaktu = remember {
+                            SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
+                        }
+
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(16.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Riwayat Order (${daftarRiwayat.size})",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (daftarRiwayat.isNotEmpty()) {
+                                        TextButton(onClick = { viewModel.hapusSemuaRiwayatOrder() }) {
+                                            Text(
+                                                text = "Bersihkan",
+                                                color = warnaMerahSaham,
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (daftarRiwayat.isEmpty()) {
+                                    Text(
+                                        text = "Belum ada transaksi BUY atau SELL tercatat.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.Gray
+                                    )
+                                } else {
+                                    daftarRiwayat.take(10).forEach { order ->
+                                        val isBuy = order.jenisOrder == "BUY"
+                                        val warnaOrder = if (isBuy) warnaHijauSaham else warnaMerahSaham
+                                        val waktuTeks = formatterWaktu.format(Date(order.waktuTransaksi))
+
+                                        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${order.jenisOrder} ${order.kodeSaham} • ${order.jumlahLot} Lot",
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = warnaOrder,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                                Text(
+                                                    text = "@ ${viewModel.formatRupiah(order.hargaEksekusi)} ($waktuTeks)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.Gray
+                                                )
+                                            }
+
+                                            Text(
+                                                text = viewModel.formatRupiah(order.totalNilai.toInt()),
+                                                fontWeight = FontWeight.SemiBold,
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                     }
                 }
             } else {
@@ -672,12 +750,12 @@ fun Greeting(
                         Button(
                             onClick = {
                                 if (jumlahLotInput > 0) {
-                                    val lotAkhir = if (jenisOrder == "BUY") {
-                                        lotDimiliki + jumlahLotInput
-                                    } else {
-                                        (lotDimiliki - jumlahLotInput).coerceAtLeast(0)
-                                    }
-                                    viewModel.aturLotManual(sahamAktif.kode, lotAkhir)
+                                    viewModel.eksekusiDanCatatOrder(
+                                        kodeSaham = sahamAktif.kode,
+                                        jenisOrder = jenisOrder,
+                                        lotTransaksi = jumlahLotInput,
+                                        hargaEksekusi = hargaOrder
+                                    )
                                     tampilkanDialogOrder = false
                                 }
                             },
@@ -686,6 +764,7 @@ fun Greeting(
                             Text(text = "Konfirmasi $jenisOrder")
                         }
                     },
+
                     dismissButton = {
                         TextButton(onClick = { tampilkanDialogOrder = false }) {
                             Text("Batal")

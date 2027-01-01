@@ -12,6 +12,11 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+
 
 data class Saham(
     val kode: String,
@@ -44,6 +49,16 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         "portofolio_saham_prefs",
         Context.MODE_PRIVATE
     )
+    // Koneksi ke Room Database (SQLite)
+    private val transaksiDao = AppDatabase.getDatabase(application).transaksiDao()
+
+    val riwayatOrderList: StateFlow<List<TransaksiOrder>> = transaksiDao.ambilSemuaRiwayat()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
 
     // 3. State yang dipantau oleh layar UI
     val keranjangLot = mutableStateMapOf<String, Int>()
@@ -168,6 +183,46 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             prefs.edit().remove(kodeSaham).apply()
         }
     }
+
+    fun eksekusiDanCatatOrder(
+        kodeSaham: String,
+        jenisOrder: String,
+        lotTransaksi: Int,
+        hargaEksekusi: Int
+    ) {
+        if (lotTransaksi <= 0) return
+
+        val lotSaatIni = keranjangLot[kodeSaham] ?: 0
+        val lotSetelahOrder = if (jenisOrder == "BUY") {
+            lotSaatIni + lotTransaksi
+        } else {
+            (lotSaatIni - lotTransaksi).coerceAtLeast(0)
+        }
+
+        // 1. Perbarui jumlah lot aktif
+        aturLotManual(kodeSaham, lotSetelahOrder)
+
+        // 2. Simpan bukti transaksi ke Room Database (SQLite) di background thread
+        viewModelScope.launch {
+            val nilaiTotal = lotTransaksi.toLong() * hargaEksekusi.toLong() * 100L
+            transaksiDao.simpanOrder(
+                TransaksiOrder(
+                    kodeSaham = kodeSaham,
+                    jenisOrder = jenisOrder,
+                    jumlahLot = lotTransaksi,
+                    hargaEksekusi = hargaEksekusi,
+                    totalNilai = nilaiTotal
+                )
+            )
+        }
+    }
+
+    fun hapusSemuaRiwayatOrder() {
+        viewModelScope.launch {
+            transaksiDao.hapusSemuaRiwayat()
+        }
+    }
+
 
 
     fun resetSemua() {
