@@ -218,6 +218,34 @@ object SahamHelper {
             nilaiBersih = nilaiBersih
         )
     }
+    // 8. Mengirim kode OTP 6 digit ke bilah notifikasi HP untuk Verifikasi 2 Langkah
+    fun kirimNotifikasiOtp(context: Context, kodeOtp: String) {
+        val channelId = "target_saham_channel"
+        val notificationManager =
+            context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "Notifikasi & Keamanan IDX",
+                NotificationManager.IMPORTANCE_HIGH
+            )
+            notificationManager.createNotificationChannel(channel)
+        }
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
+            .setContentTitle("Kode Verifikasi Login IDX (OTP)")
+            .setContentText("Kode OTP Anda: $kodeOtp. Jangan berikan kode ini kepada siapa pun.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+
+        try {
+            notificationManager.notify(9901, builder.build())
+        } catch (e: SecurityException) {
+            // Abaikan jika izin notifikasi belum diberikan
+        }
+    }
 
 
 }
