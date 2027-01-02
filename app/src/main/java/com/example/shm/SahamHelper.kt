@@ -187,5 +187,37 @@ object SahamHelper {
         }
     }
 
+    // Data rincian biaya broker dan nilai bersih transaksi
+    data class RincianOrder(
+        val nilaiBruto: Long,
+        val biayaBroker: Long,
+        val nilaiBersih: Long
+    )
+
+    // 7. Menghitung biaya broker (Buy 0.15%, Sell 0.25%) dan nilai bersih
+    fun hitungRincianOrder(
+        jenisOrder: String,
+        jumlahLot: Int,
+        hargaPerLembar: Int,
+        persenFeeBuy: Double = 0.0015,  // 0.15%
+        persenFeeSell: Double = 0.0025  // 0.25%
+    ): RincianOrder {
+        val nilaiBruto = jumlahLot.toLong() * hargaPerLembar.toLong() * 100L
+        val tarifFee = if (jenisOrder == "BUY") persenFeeBuy else persenFeeSell
+        val biayaBroker = kotlin.math.round(nilaiBruto * tarifFee).toLong()
+
+        val nilaiBersih = if (jenisOrder == "BUY") {
+            nilaiBruto + biayaBroker
+        } else {
+            (nilaiBruto - biayaBroker).coerceAtLeast(0L)
+        }
+
+        return RincianOrder(
+            nilaiBruto = nilaiBruto,
+            biayaBroker = biayaBroker,
+            nilaiBersih = nilaiBersih
+        )
+    }
+
 
 }

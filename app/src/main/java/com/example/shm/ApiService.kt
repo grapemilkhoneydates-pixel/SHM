@@ -47,6 +47,7 @@ data class YahooChartData(
 
 data class YahooResult(
     val meta: YahooMeta?,
+    val timestamp: List<Long>?,
     val indicators: YahooIndicators?
 )
 
@@ -81,12 +82,13 @@ interface StockApiService {
     @GET("v8/finance/chart/{symbol}")
     suspend fun ambilDataSaham(
         @Path("symbol") symbol: String,
-        @Query("range") range: String = "3mo",
+        @Query("range") range: String = "1y",
         @Query("interval") interval: String = "1d",
         @Query("includePrePost") includePrePost: Boolean = false,
         @Query("_") timestamp: Long = System.currentTimeMillis(),
         @Header("User-Agent") userAgent: String = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
     ): YahooChartResponse
+
 
 }
 
