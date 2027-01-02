@@ -74,6 +74,11 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.material3.OutlinedButton
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,6 +146,9 @@ fun Greeting(
     var headerTerlihat by remember { mutableStateOf(true) }
     var pemicuMunculHeader by remember { mutableStateOf(0) }
 
+    val scrollKontenState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+
     LaunchedEffect(
         pemicuMunculHeader,
         viewModel.kataKunci,
@@ -159,6 +167,7 @@ fun Greeting(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .padding(0.dp)
     ) {
         // 1. LAPISAN UTAMA: KONTEN GRAFIK, KARTU SAHAM, RIWAYAT ORDER, & TOMBOL SELL/BUY
@@ -184,12 +193,15 @@ fun Greeting(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollKontenState)
             ) {
-                if (sahamAktif != null) {
+
+            if (sahamAktif != null) {
                     val jumlahLot = viewModel.keranjangLot[sahamAktif.kode] ?: 0
                     val hargaLive = viewModel.hargaPasarAktif[sahamAktif.kode] ?: sahamAktif.hargaPerLembar
                     val targetJual = viewModel.targetJualMap[sahamAktif.kode] ?: hargaLive
+
+
                     val nilaiTick = SahamHelper.hitungTick(targetJual)
                     val statusHit = viewModel.dapatkanTeksStatusHit(sahamAktif.kode)
                     val sudahHit = viewModel.waktuKenaTargetMap.containsKey(sahamAktif.kode)
@@ -216,25 +228,40 @@ fun Greeting(
                         mutableStateOf(jumlahLot.toString())
                     }
                     var tampilkanKonfirmasiHapus by remember { mutableStateOf(false) }
+                    val avgPrice = viewModel.avgPriceMap[sahamAktif.kode] ?: 0
 
-                    // A. KARTU CHART 4 PANEL (CANDLESTICK, RSI, MACD, STOCHASTIC RSI)
+                    // A. KARTU CHART 4 PANEL + HEADER NAMA EMITEN, REFRESH, & HAPUS
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(0.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Chart: IDX:${sahamAktif.kode}",
+                                    text = "${sahamAktif.kode} - ${sahamAktif.namaPerusahaan}",
                                     style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    color = warnaHijauSaham,
+                                    maxLines = 1,
+                                    modifier = Modifier.weight(1f)
                                 )
-                                IconButton(onClick = { viewModel.perbaruiSemuaHargaLive(context) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "Segarkan Harga Live"
-                                    )
+
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { viewModel.perbaruiSemuaHargaLive(context) }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Segarkan Harga Live"
+                                        )
+                                    }
+
+                                    IconButton(onClick = { tampilkanKonfirmasiHapus = true }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = "Hapus Emiten",
+                                            tint = warnaMerahSaham
+                                        )
+                                    }
                                 }
                             }
 
@@ -245,64 +272,39 @@ fun Greeting(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(0.dp))
+                    if (tampilkanKonfirmasiHapus) {
+                        AlertDialog(
+                            onDismissRequest = { tampilkanKonfirmasiHapus = false },
+                            title = { Text(text = "Hapus Emiten") },
+                            text = { Text(text = "Yakin ingin menghapus ${sahamAktif.kode} dari daftar watchlist?") },
+                            confirmButton = {
+                                Button(
+                                    onClick = {
+                                        viewModel.hapusSaham(sahamAktif.kode)
+                                        tampilkanKonfirmasiHapus = false
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
+                                ) {
+                                    Text("Hapus")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { tampilkanKonfirmasiHapus = false }) {
+                                    Text("Batal")
+                                }
+                            }
+                        )
+                    }
 
-                    // B. KARTU DETAIL 1 SAHAM AKTIF
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // B. KARTU DETAIL 1 SAHAM AKTIF (TANPA DUPLIKAT NAMA EMITEN HIJAU)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onPilihSaham(sahamAktif.kode) }
                     ) {
-                        Column(modifier = Modifier.padding(0.dp)) {
-                            // Header Nama Emiten + Tombol Hapus
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${sahamAktif.kode} - ${sahamAktif.namaPerusahaan}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = warnaHijauSaham,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                IconButton(onClick = { tampilkanKonfirmasiHapus = true }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Hapus Emiten",
-                                        tint = warnaMerahSaham
-                                    )
-                                }
-                            }
-
-                            if (tampilkanKonfirmasiHapus) {
-                                AlertDialog(
-                                    onDismissRequest = { tampilkanKonfirmasiHapus = false },
-                                    title = { Text(text = "Hapus Emiten") },
-                                    text = { Text(text = "Yakin ingin menghapus ${sahamAktif.kode} dari daftar watchlist?") },
-                                    confirmButton = {
-                                        Button(
-                                            onClick = {
-                                                viewModel.hapusSaham(sahamAktif.kode)
-                                                tampilkanKonfirmasiHapus = false
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham)
-                                        ) {
-                                            Text("Hapus")
-                                        }
-                                    },
-                                    dismissButton = {
-                                        TextButton(onClick = { tampilkanKonfirmasiHapus = false }) {
-                                            Text("Batal")
-                                        }
-                                    }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(0.dp))
-
+                        Column(modifier = Modifier.padding(16.dp)) {
                             // Judul 3 Kolom: Price | Target (Rp) | Hit
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text(
@@ -325,13 +327,13 @@ fun Greeting(
                                 )
                             }
 
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 0.dp))
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                             // Isi 3 Kolom: Harga Live | Kotak Target Menyatu + Set | Status Hit
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
                                     text = viewModel.formatRupiah(hargaLive),
@@ -343,7 +345,7 @@ fun Greeting(
                                 Row(
                                     modifier = Modifier.weight(1.7f),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(0.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     OutlinedTextField(
                                         value = teksTargetManual,
@@ -390,56 +392,76 @@ fun Greeting(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(0.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                            // Tombol - TICK | + TICK
-                            Row(modifier = Modifier.fillMaxWidth()) {
+                            // SATU BARIS 4 TOMBOL: - TICK | + TICK | - LOT | + LOT
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Button(
                                     onClick = { viewModel.ubahTargetSesuaiTick(sahamAktif.kode, naik = false) },
                                     colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(text = "- TICK (Rp $nilaiTick)")
+                                    Text(text = "-Tick", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
-                                Spacer(modifier = Modifier.width(0.dp))
+
                                 Button(
                                     onClick = { viewModel.ubahTargetSesuaiTick(sahamAktif.kode, naik = true) },
                                     colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(text = "+ TICK (Rp $nilaiTick)")
+                                    Text(text = "+Tick", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
-                            }
 
-                            Spacer(modifier = Modifier.height(0.dp))
-
-                            // Tombol - Lot | + Lot
-                            Row(modifier = Modifier.fillMaxWidth()) {
                                 Button(
                                     onClick = { viewModel.kurangiLot(sahamAktif.kode) },
                                     colors = ButtonDefaults.buttonColors(containerColor = warnaMerahSaham),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(text = "- Lot")
+                                    Text(text = "-Lot", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
-                                Spacer(modifier = Modifier.width(0.dp))
+
                                 Button(
                                     onClick = { viewModel.tambahLot(sahamAktif.kode) },
                                     colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(text = "+ Lot")
+                                    Text(text = "+Lot", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(0.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
-                            // Info Lot & Subtotal
-                            Text(
-                                text = "Lot: $jumlahLot  •  Subtotal: ${viewModel.formatRupiah(totalBeli)}",
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                            // BARIS SUBTOTAL (KIRI) & AVERAGE PRICE (KANAN)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Lot: $jumlahLot • ${viewModel.formatRupiah(totalBeli)}",
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1.2f)
+                                )
+
+                                val teksAvg = if (avgPrice > 0) viewModel.formatRupiah(avgPrice) else "-"
+                                Text(
+                                    text = "Avg: $teksAvg",
+                                    fontWeight = FontWeight.Bold,
+                                    color = warnaHijauSaham,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                    modifier = Modifier.weight(0.8f)
+                                )
+                            }
+
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
@@ -497,8 +519,18 @@ fun Greeting(
                                         label = { Text("Lot") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         singleLine = true,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .onFocusChanged { focusState ->
+                                                if (focusState.isFocused) {
+                                                    coroutineScope.launch {
+                                                        delay(250L)
+                                                        scrollKontenState.animateScrollTo(scrollKontenState.maxValue)
+                                                    }
+                                                }
+                                            }
                                     )
+
 
                                     IconButton(
                                         onClick = {
@@ -549,78 +581,7 @@ fun Greeting(
 
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    // C. KARTU RIWAYAT ORDER DARI ROOM DATABASE (SQLITE)
-                    val daftarRiwayat by viewModel.riwayatOrderList.collectAsState()
-                    val formatterWaktu = remember {
-                        SimpleDateFormat("dd MMM HH:mm", Locale("id", "ID"))
-                    }
 
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Riwayat Order (${daftarRiwayat.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (daftarRiwayat.isNotEmpty()) {
-                                    TextButton(onClick = { viewModel.hapusSemuaRiwayatOrder() }) {
-                                        Text(
-                                            text = "Bersihkan",
-                                            color = warnaMerahSaham,
-                                            style = MaterialTheme.typography.labelSmall
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (daftarRiwayat.isEmpty()) {
-                                Text(
-                                    text = "Belum ada transaksi BUY atau SELL tercatat.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.Gray
-                                )
-                            } else {
-                                daftarRiwayat.take(10).forEach { order ->
-                                    val isBuy = order.jenisOrder == "BUY"
-                                    val warnaOrder = if (isBuy) warnaHijauSaham else warnaMerahSaham
-                                    val waktuTeks = formatterWaktu.format(Date(order.waktuTransaksi))
-
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "${order.jenisOrder} ${order.kodeSaham} • ${order.jumlahLot} Lot",
-                                                fontWeight = FontWeight.Bold,
-                                                color = warnaOrder,
-                                                style = MaterialTheme.typography.bodySmall
-                                            )
-                                            Text(
-                                                text = "@ ${viewModel.formatRupiah(order.hargaEksekusi)} ($waktuTeks)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.Gray
-                                            )
-                                        }
-
-                                        Text(
-                                            text = viewModel.formatRupiahLong(order.totalNilai),
-                                            fontWeight = FontWeight.SemiBold,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
                 } else {
@@ -876,7 +837,7 @@ fun Greeting(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // ROW 2: SALDO RDN TERSEDIA + TOMBOL + DEPOSIT
+                    // ROW 2: SALDO RDN TERSEDIA + TOMBOL RIWAYAT & DEPOSIT
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -896,11 +857,19 @@ fun Greeting(
                             )
                         }
 
-                        Button(
-                            onClick = { tampilkanDialogDeposit = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham)
-                        ) {
-                            Text(text = "+ Deposit")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = { onPilihSaham(sahamAktif?.kode ?: "BBCA") }
+                            ) {
+                                Text(text = "Riwayat")
+                            }
+
+                            Button(
+                                onClick = { tampilkanDialogDeposit = true },
+                                colors = ButtonDefaults.buttonColors(containerColor = warnaHijauSaham)
+                            ) {
+                                Text(text = "+ Deposit")
+                            }
                         }
                     }
                 }

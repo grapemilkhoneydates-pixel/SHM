@@ -67,6 +67,9 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
     val keranjangLot = mutableStateMapOf<String, Int>()
     val hargaPasarAktif = mutableStateMapOf<String, Int>()
     val targetJualMap = mutableStateMapOf<String, Int>()
+    // Menyimpan Harga Rata-Rata Beli (Average Price) per emiten
+    val avgPriceMap = mutableStateMapOf<String, Int>()
+
     val waktuMulaiTargetMap = mutableStateMapOf<String, Long>()
     val waktuKenaTargetMap = mutableStateMapOf<String, Long>()
     val riwayatHargaMap = mutableStateMapOf<String, List<Double>>()
@@ -128,6 +131,12 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             if (kenaTersimpan > 0L) {
                 waktuKenaTargetMap[saham.kode] = kenaTersimpan
             }
+
+            val avgTersimpan = prefs.getInt("AVG_${saham.kode}", 0)
+            if (avgTersimpan > 0) {
+                avgPriceMap[saham.kode] = avgTersimpan
+            }
+
         }
 
         muatKutipanBaru()
@@ -217,7 +226,6 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
         val lotSaatIni = keranjangLot[kodeSaham] ?: 0
         val rincian = SahamHelper.hitungRincianOrder(jenisOrder, lotTransaksi, hargaEksekusi)
 
-        // Validasi kecukupan saldo saat BUY & kecukupan lot saat SELL
         if (jenisOrder == "BUY") {
             if (saldoKas < rincian.nilaiBersih) return
             saldoKas -= rincian.nilaiBersih
@@ -231,6 +239,21 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             lotSaatIni + lotTransaksi
         } else {
             lotSaatIni - lotTransaksi
+        }
+
+        // Hitung & simpan Harga Rata-Rata (Average Price)
+        if (jenisOrder == "BUY") {
+            val avgLama = avgPriceMap[kodeSaham] ?: hargaEksekusi
+            val avgBaru = if (lotSaatIni > 0 && avgLama > 0) {
+                (((lotSaatIni.toLong() * avgLama.toLong()) + (lotTransaksi.toLong() * hargaEksekusi.toLong())) / lotSetelahOrder.toLong()).toInt()
+            } else {
+                hargaEksekusi
+            }
+            avgPriceMap[kodeSaham] = avgBaru
+            prefs.edit().putInt("AVG_$kodeSaham", avgBaru).apply()
+        } else if (lotSetelahOrder == 0) {
+            avgPriceMap.remove(kodeSaham)
+            prefs.edit().remove("AVG_$kodeSaham").apply()
         }
 
         // 1. Perbarui jumlah lot aktif
@@ -249,6 +272,7 @@ class SahamViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
     }
+
 
 
 
